@@ -1171,6 +1171,7 @@ const CHEERS = ['Bravo!', 'Ben fatto!', 'Grande!', 'Fantastico!', 'Che frustata!
 const WINS = ['HA VINTO!', 'Vittoria!', 'Primo al traguardo!', 'Campione!', 'Trionfo!'];
 const PODIUM = ['Sul podio!', 'Traguardo! È podio!', 'Evviva, podio!', 'Grande arrivo!'];
 const ARRIVALS = ['Traguardo!', 'Arrivato!', 'Ce l\'ha fatta!', 'Evviva, traguardo!', 'Gara completata!'];
+const CAGE_JOY = ['Che salto!', 'Volo spettacolare!', 'Fantastico!', 'Bravissimo!', 'Evviva!', 'Gabbia? Quale gabbia?'];
 const CONSOLE = ['Almeno hai superato l\'ostacolo!', 'Poco, ma l\'ostacolo è alle spalle', 'Consolati: ostacolo superato!', 'Meglio di niente: ostacolo saltato', 'Beh, l\'ostacolo è andato'];
 const CAGED = ['Ahi, ancora nella gabbia...', 'Intrappolato!', 'Nemmeno la frusta basta...', 'Uffa, sempre dentro!', 'Quasi... ma no'];
 const REGRETS = ['Peccato...', 'Forse era meglio frustare', 'Ci voleva più coraggio', 'Oh No!', 'Uhm...'];
@@ -1220,6 +1221,7 @@ function outcomeFx() {
   if (place === 0) return { list: WINS, emoji: '\u{1F3C6}', mood: false };
   if (place > 0 && place < 3) return { list: PODIUM, emoji: place === 1 ? '\u{1F948}' : '\u{1F949}', mood: false };
   if (place > 0) return { list: ARRIVALS, emoji: '\u{1F3C1}', mood: false };
+  if (curDet.cage) return { list: CAGE_JOY, emoji: '\u{1F389}', mood: false };      // gabbia superata: niente delusione
   const inCage = pos[curDet.k] > CAGE_FROM && pos[curDet.k] < CAGE_TO;   // fermo tra il 22 e il 25
   if (curDet.whip && inCage && !curDet.cage) return { list: CAGED, emoji: '\u{1F62C}', mood: true };   // frusta giocata ma ancora nella gabbia
   if (curDet.whip && curDet.n <= 2 && !curDet.hit && [...OBSTACLES].some(o => o > curDet.from && o < pos[curDet.k]))
