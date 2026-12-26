@@ -201,7 +201,7 @@
   #roomDlg .box { max-width: 980px; margin: 0 auto; background: #15291f; border-radius: 16px; padding: 16px; }
   #roomDlg h2 { margin: 0 0 4px; font-size: 1.2rem; }
   #roomDlg .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-  #roomClose { background: transparent; color: #f2f2f2; border: 1px solid rgba(255,255,255,.4); font-weight: 400; }
+  #roomClose, #roomNew { background: transparent; color: #f2f2f2; border: 1px solid rgba(255,255,255,.4); font-weight: 400; }
   #roomDlg p { margin: 4px 0 12px; opacity: .8; font-size: .9rem; }
   #roomDlg .warn { background: #7a4b00; padding: 8px 10px; border-radius: 8px; opacity: 1; }
   #roomGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
@@ -310,10 +310,10 @@
 
   <div id="roomDlg"><div class="box">
     <div class="top"><h2>📱 Stanza <span id="roomCode"></span></h2><button class="roomBack">Torna al gioco</button></div>
-    <p>Ogni concorrente inquadra il QR del proprio colore con la fotocamera (o riceve il link). Tieni questa pagina aperta e il telefono acceso: se si chiude, la partita si ferma per tutti.</p>
+    <p>Ogni concorrente inquadra il QR del proprio colore con la fotocamera (o riceve il link). Basta una volta sola: le squadre restano le stesse anche nelle partite successive, e se ricarichi la pagina i telefoni si ricollegano da soli. Durante la partita tieni questa pagina aperta e il telefono acceso.</p>
     <p class="warn" id="roomWarn" hidden></p>
     <div id="roomGrid"></div>
-    <div class="foot"><button id="roomClose">Chiudi stanza</button><button class="roomBack">Torna al gioco</button></div>
+    <div class="foot"><button id="roomNew">Cambia squadre (nuovi QR)</button><button id="roomClose">Chiudi stanza</button><button class="roomBack">Torna al gioco</button></div>
   </div></div>
   <div id="playerView"></div>
   <div id="pBig"><div id="pBigBg"></div><div id="pBigNum"></div></div><div id="pTurn" class="pfx"></div><div id="pCage" class="pfx"></div><div id="pFx" class="pfx"></div>
@@ -1237,7 +1237,7 @@ revealBtn.addEventListener('click', revealNumber);
 whipBtn.addEventListener('click', playWhip);
 document.getElementById('endRace').addEventListener('click', () => { ended = true; render(); });
 document.getElementById('shuffle').addEventListener('click', () => {
-  if (confirm('Sei sicuro di uscire dalla partita in corso?')) newGame();
+  if (confirm('Sei sicuro di uscire dalla partita in corso?' + (roomCode ? ' Le squadre restano le stesse e i telefoni rimangono collegati.' : ''))) newGame();
 });
 
 // ---------- Stanza online: il mazziere tiene il mazzo, i telefoni dei concorrenti ricevono lo stato (PeerJS / WebRTC) ----------
@@ -1252,7 +1252,13 @@ const peerId = code => 'ccc-' + code;
 
 // --- lato mazziere ---
 const conns = new Set();
-let hostPeer = null, roomCode = null, wakeLock = null;
+let hostPeer = null, roomCode = null, wakeLock = null, roomTimer = null;
+// il codice della stanza resta memorizzato: stesse squadre e stessi QR finché non si cambiano esplicitamente
+let savedRoom = null;            // { code, on }: on = stanza da riaprire da sola quando si ricarica la pagina
+try { savedRoom = JSON.parse(localStorage.getItem('room')); } catch (e) {}
+if (!savedRoom || !/^[A-Z0-9]{5}$/.test(savedRoom.code)) savedRoom = null;
+function saveRoom(code, on) { savedRoom = { code, on }; try { localStorage.setItem('room', JSON.stringify(savedRoom)); } catch (e) {} }
+const ROOM_LABEL = '\u{1F4F1} Collega i telefoni dei concorrenti';
 const qrCache = {};
 const roomBtn = document.getElementById('roomBtn'), roomDlg = document.getElementById('roomDlg');
 
@@ -1305,23 +1311,31 @@ function renderRoom() {
     d.querySelector('.st').textContent = n ? `● collegato${n > 1 ? ' (' + n + ')' : ''}` : '○ in attesa';
   });
   const tot = [...conns].filter(x => x.open && x.k >= 0).length;
-  roomBtn.textContent = roomCode ? `\u{1F4F1} Stanza ${roomCode} · ${tot} collegat${tot === 1 ? 'o' : 'i'}` : '\u{1F4F1} Collega i telefoni dei concorrenti';
+  roomBtn.textContent = roomCode ? `\u{1F4F1} Stanza ${roomCode} · ${tot} collegat${tot === 1 ? 'o' : 'i'}` : savedRoom ? `\u{1F4F1} Riapri la stanza ${savedRoom.code} (stesse squadre)` : ROOM_LABEL;
 }
 async function keepAwake() { try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (roomCode && document.visibilityState === 'visible') keepAwake(); });
 
-async function createRoom() {
-  roomBtn.disabled = true; roomBtn.textContent = 'Creo la stanza…';
+// auto = riapertura automatica al caricamento della pagina: nessuna finestra e nessun avviso
+async function createRoom(auto) {
+  const reuse = savedRoom ? savedRoom.code : null;
+  roomBtn.disabled = true; roomBtn.textContent = reuse ? `Riapro la stanza ${reuse}…` : 'Creo la stanza…';
+  const fail = msg => { dropPeer(); roomCode = null; roomBtn.disabled = false; renderRoom(); if (!auto) alert(msg); };
   try {
-    await loadScript(PEER_SRC);
-    try { await loadScript(QR_SRC); } catch (e) { /* senza QR restano i link */ }
-  } catch (e) { roomBtn.disabled = false; roomBtn.textContent = '\u{1F4F1} Collega i telefoni dei concorrenti'; alert('Serve internet per creare la stanza.'); return; }
+    if (!window.Peer) await loadScript(PEER_SRC);
+    try { if (!window.qrcode) await loadScript(QR_SRC); } catch (e) { /* senza QR restano i link */ }
+  } catch (e) { fail('Serve internet per creare la stanza.'); return; }
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const open = tries => {
-    roomCode = Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-    hostPeer = new Peer(peerId(roomCode));
-    hostPeer.on('open', () => { roomBtn.disabled = false; keepAwake(); renderRoom(); roomDlg.classList.add('open'); });
-    hostPeer.on('connection', c => {
+    const code = reuse || Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    const p = hostPeer = new Peer(peerId(code));
+    p.on('open', () => {
+      if (p !== hostPeer || roomCode) return;             // roomCode già presente: è solo una riconnessione al server
+      roomCode = code; saveRoom(code, true);
+      roomBtn.disabled = false; keepAwake(); renderRoom();
+      if (!auto) roomDlg.classList.add('open');
+    });
+    p.on('connection', c => {
       c.k = -1;
       c.on('open', () => { conns.add(c); c.send(buildState()); renderRoom(); });
       c.on('data', m => {
@@ -1336,28 +1350,46 @@ async function createRoom() {
           render();
         }
       });
-      const gone = () => { conns.delete(c); renderRoom(); render(); };
+      const gone = () => { if (conns.delete(c)) { renderRoom(); render(); } };
       c.on('close', gone); c.on('error', gone);
     });
-    hostPeer.on('disconnected', () => { try { hostPeer.reconnect(); } catch (e) {} });
-    hostPeer.on('error', e => {
-      if (e.type === 'unavailable-id' && tries < 5) { hostPeer.destroy(); open(tries + 1); return; }
-      if (!roomDlg.classList.contains('open') && !conns.size) { roomBtn.disabled = false; roomCode = null; renderRoom(); alert('Non riesco a creare la stanza (' + e.type + ').'); }
+    p.on('disconnected', () => setTimeout(() => { if (p === hostPeer && roomCode) try { p.reconnect(); } catch (e) {} }, 1000));
+    p.on('error', e => {
+      if (p !== hostPeer || roomCode) return;             // stanza già aperta: ci pensa la riconnessione
+      dropPeer();
+      // dopo una ricarica il server può tenere occupato il codice per un po': si riprova con lo stesso
+      if (e.type === 'unavailable-id' && tries < (reuse ? 30 : 5)) { roomTimer = setTimeout(() => open(tries + 1), reuse ? 3000 : 0); return; }
+      fail(e.type === 'unavailable-id' ? `La stanza ${code} risulta già aperta in un'altra scheda o su un altro dispositivo.` : 'Non riesco a creare la stanza (' + e.type + ').');
     });
   };
   open(0);
 }
+// chiude la connessione al server; hostPeer va azzerato prima, altrimenti 'disconnected' la riaprirebbe
+function dropPeer() {
+  clearTimeout(roomTimer);
+  const p = hostPeer; hostPeer = null;
+  if (p) { try { p.destroy(); } catch (e) {} }
+}
 function closeRoom() {
-  conns.forEach(c => { try { c.close(); } catch (e) {} }); conns.clear();
-  if (hostPeer) { try { hostPeer.destroy(); } catch (e) {} hostPeer = null; }
+  if (roomCode) saveRoom(roomCode, false);     // il codice resta: riaprendo la stanza valgono gli stessi QR
+  const list = [...conns]; conns.clear();
+  list.forEach(c => { try { c.close(); } catch (e) {} });
+  dropPeer();
   roomCode = null; roomDlg.classList.remove('open');
   document.getElementById('roomGrid').innerHTML = '';
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
-  renderRoom();
+  renderRoom(); render();
 }
-roomBtn.addEventListener('click', () => { if (roomCode) { renderRoom(); roomDlg.classList.add('open'); } else createRoom(); });
+roomBtn.addEventListener('click', () => { if (roomCode) { renderRoom(); roomDlg.classList.add('open'); } else createRoom(false); });
+document.getElementById('roomNew').addEventListener('click', () => {
+  if (!confirm('Cambiare squadre? I telefoni collegati si scollegano e tutti dovranno scansionare i nuovi QR.')) return;
+  closeRoom(); savedRoom = null; createRoom(false);
+});
+// se la pagina si chiude o si ricarica, libera subito il codice così i telefoni si ricollegano in fretta
+window.addEventListener('pagehide', () => { if (!PLAYER) { conns.forEach(c => { try { c.close(); } catch (e) {} }); dropPeer(); } });
+window.addEventListener('pageshow', e => { if (e.persisted && !PLAYER && savedRoom && savedRoom.on) { conns.clear(); roomCode = null; createRoom(true); } });
 document.querySelectorAll('.roomBack').forEach(b => b.addEventListener('click', () => roomDlg.classList.remove('open')));
-document.getElementById('roomClose').addEventListener('click', () => { if (confirm('Chiudere la stanza? I telefoni si scollegheranno.')) closeRoom(); });
+document.getElementById('roomClose').addEventListener('click', () => { if (confirm('Chiudere la stanza? I telefoni si scollegheranno. Se la riapri valgono gli stessi QR.')) closeRoom(); });
 
 // --- lato concorrente ---
 function startPlayer() {
@@ -1470,35 +1502,52 @@ function startPlayer() {
   });
   document.addEventListener('pointerdown', () => { unlocked = true; audio(); const b = document.getElementById('pSnd'); if (b) b.textContent = soundToggle.checked ? '\u{1F50A} suoni' : '\u{1F507} suoni off'; }, { once: true });
   draw();
-  let peer = null, conn = null, timer = null;
-  const retry = () => { status = 'off'; draw(); clearTimeout(timer); timer = setTimeout(connect, 3000); };
+  let peer = null, conn = null, timer = null, fresh = true;
+  const retry = () => { if (conn && conn.open) return; status = 'off'; draw(); clearTimeout(timer); timer = setTimeout(connect, 3000); };
   function connect() {
-    if (!peer || peer.destroyed) return;
-    if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
-    conn = peer.connect(peerId(Q.get('stanza')), { reliable: true });
-    conn.on('open', () => { status = 'ok'; conn.send({ t: 'hello', k: K }); draw(); });
-    conn.on('data', st => {
-      const first = !S;
+    clearTimeout(timer);
+    if (conn && conn.open) return;
+    if (!peer || peer.destroyed) { newPeer(); return; }
+    if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} timer = setTimeout(connect, 3000); return; }   // riparte da 'open'
+    const old = conn, c = conn = peer.connect(peerId(Q.get('stanza')), { reliable: true });
+    if (old) { try { old.close(); } catch (e) {} }
+    if (!c) { retry(); return; }
+    timer = setTimeout(() => { if (c === conn && !c.open) retry(); }, 10000);       // tentativo rimasto appeso
+    c.on('open', () => { if (c !== conn) return; clearTimeout(timer); status = 'ok'; fresh = true; c.send({ t: 'hello', k: K }); draw(); });
+    c.on('data', st => {
+      if (c !== conn) return;
+      const first = fresh;            // primo stato dopo ogni collegamento: il mazziere può aver ricominciato da capo
+      fresh = false;
       S = st;
       draw();             // prima lo stato: il numero gigante deve sapere dove rimpicciolirsi
-      if (first) { seenFx = st.fx ? st.fx.id : 0; seenCard = st.cardSeq; if (myTurn(st)) turnAlert(); }
+      if (first) { stopBig(); seenFx = st.fx ? st.fx.id : 0; seenCard = st.cardSeq; if (myTurn(st)) turnAlert(); }
       else {
         if (st.cardSeq !== seenCard) { seenCard = st.cardSeq; stopBig(); if (myTurn(st)) turnAlert(); }
         if (st.fx && st.fx.id > seenFx) { seenFx = st.fx.id; if (st.fx.k === K) resultFx(st.fx); }
       }
     });
-    conn.on('close', retry); conn.on('error', retry);
+    const lost = () => { if (c === conn) retry(); };
+    c.on('close', lost); c.on('error', lost);
   }
+  function newPeer() {
+    const p = peer = new Peer();
+    p.on('open', () => { if (p === peer) connect(); });
+    p.on('error', () => { if (p === peer) retry(); });
+    p.on('disconnected', () => { if (p === peer) setTimeout(() => { if (p === peer) try { p.reconnect(); } catch (e) {} }, 1000); });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && window.Peer && status !== 'ok') connect(); });
   loadScript(PEER_SRC).then(() => {
-    peer = new Peer();
-    peer.on('open', connect);
-    peer.on('error', () => retry());
-    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+    newPeer();
   }).catch(() => { root.innerHTML += '<div class="pbox status">Serve internet.</div>'; });
   if (navigator.wakeLock) { const wl = () => navigator.wakeLock.request('screen').catch(() => {}); wl(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wl(); }); }
 }
 
-if (PLAYER) startPlayer(); else newGame();
+if (PLAYER) startPlayer();
+else {
+  newGame();
+  renderRoom();
+  if (savedRoom && savedRoom.on) createRoom(true);      // stesse squadre dell'ultima volta: i telefoni si ricollegano da soli
+}
 </script>
 </body>
 </html>
