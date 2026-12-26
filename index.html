@@ -111,7 +111,6 @@
     button { min-height: 44px; padding: 8px 20px; }
   }
   #track { flex: 1 0 100%; max-width: 1100px; margin: 0 auto; background: #3f9444; border: 4px solid #2a6b2e; border-radius: 18px; padding: 8px; }
-  #track[hidden] { display: none; }
   #trackSvg { width: 100%; height: auto; display: block; }
   #trackSvg .tok { transition: transform .7s ease-in-out; }
   #sideOpt { display: none; font-size: .95rem; opacity: .85; cursor: pointer; align-items: center; gap: 8px; }
@@ -165,10 +164,6 @@
   #viewTabs label.on { background: #f2c14e; color: #222; opacity: 1; }
   #viewTabs input { width: 18px; height: 18px; }
   body.hide-carte #game, body.hide-punteggio #history, body.hide-percorso #track { display: none !important; }
-  body:not(.hide-percorso) #track { display: block !important; }
-  #trackOpt { display: none; }
-  #trackOpt { font-size: .95rem; opacity: .85; cursor: pointer; display: flex; align-items: center; gap: 8px; }
-  #trackOpt input { width: 20px; height: 20px; }
   #hint { font-size: .9rem; opacity: .6; }
 
   /* ---------- Stanza online (mazziere) e vista del giocatore ---------- */
@@ -188,9 +183,26 @@
   .rcard input { width: 100%; font-size: .7rem; padding: 4px; margin-bottom: 6px; border-radius: 6px; border: 0; }
   .rcard button { min-height: 36px; padding: 4px 10px; font-size: .85rem; margin: 2px; background: rgba(255,255,255,.9); color: #222; }
   #roomDlg .foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .pfx { position: fixed; left: 50%; transform: translate(-50%, -50%) scale(.3); opacity: 0; pointer-events: none; z-index: 60; text-align: center;
+    width: max-content; max-width: 92vw; line-height: 1.1; font-weight: 900; display: none; }
+  body.player .pfx { display: block; }
+  .pfx.show { animation: cagePop 2.2s ease-out; }
+  #pFx { top: 62%; font-size: clamp(2rem, 9vw, 3.4rem); color: #fff; text-shadow: 0 0 16px #e8562a, 0 4px 0 #a2330f; }
+  #pFx.sad { color: #cfd4da; text-shadow: 0 0 14px #334155, 0 4px 0 #1e293b; }
+  #pFx.meh { color: #fde68a; text-shadow: 0 0 14px #b45309, 0 4px 0 #78350f; }
+  #pCage { top: 38%; font-size: clamp(1.6rem, 7vw, 2.6rem); color: #f2c14e; text-shadow: 0 0 14px #1d4ed8, 0 3px 0 #16275c; }
+  #pTurn { top: 45%; font-size: clamp(2rem, 10vw, 3.6rem); color: #222; background: #f2c14e; border-radius: 18px; padding: 14px 22px; box-shadow: 0 0 40px #f2c14e; }
+  #pTurn.show { animation-duration: 2.6s; }
+  .dec { display: flex; gap: 10px; margin-top: 10px; }
+  .dec button { flex: 1; min-height: 64px; font-size: 1.1rem; border: 3px solid #fff; color: #fff; padding: 6px; }
+  #pYes { background: #e8562a; }
+  #pNo { background: #3c5f4b; }
+  .dec button.on { box-shadow: 0 0 0 4px #f2c14e, 0 0 18px #f2c14e; }
+  #playerView .status .sub { margin-top: 8px; font-size: .85rem; font-weight: 500; }
+  #pSnd { min-height: 30px; padding: 2px 8px; font-size: .8rem; margin-right: 6px; background: rgba(0,0,0,.35); color: #fff; font-weight: 600; }
   #playerView { display: none; }
   body.player { display: block; padding: 0; background: #15291f; }
-  body.player > *:not(#playerView) { display: none !important; }
+  body.player > *:not(#playerView):not(.pfx) { display: none !important; }
   body.player #playerView { display: flex; flex-direction: column; gap: 14px; align-items: stretch; min-height: 100dvh; max-width: 560px; margin: 0 auto; padding: 12px 12px 28px; }
   #playerView .phead { border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 3px solid; }
   #playerView .phead b { font-size: 1.5rem; letter-spacing: .12em; }
@@ -230,7 +242,7 @@
   </nav>
   <div id="cageFx"></div>
   <div id="cheerFx"></div>
-  <div id="track" hidden>
+  <div id="track">
     <div id="stage">
       <div id="ground"><svg id="trackSvg" viewBox="0 0 890 510" xmlns="http://www.w3.org/2000/svg"></svg></div>
       <svg id="jumps3d" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -247,7 +259,6 @@
     <button id="endRace" class="end-btn" hidden>Termina gara</button>
   </div>
   <div id="hint">Prima il colore (puoi giocare la frusta), poi il numero</div>
-  <label id="trackOpt"><input type="checkbox" id="trackToggle"> Mostra percorso di gara</label>
   <label id="sideOpt" class="opt"><input type="checkbox" id="sideToggle"> Affianca carte, punteggio e percorso</label>
   <label id="view3dOpt" class="opt"><input type="checkbox" id="view3dToggle"> Vista 3D del percorso</label>
   <label id="soundOpt" class="opt"><input type="checkbox" id="soundToggle" checked> Suoni</label>
@@ -265,6 +276,7 @@
     <div class="foot"><button id="roomClose">Chiudi stanza</button><button id="roomHide">Nascondi</button></div>
   </div></div>
   <div id="playerView"></div>
+  <div id="pTurn" class="pfx"></div><div id="pCage" class="pfx"></div><div id="pFx" class="pfx"></div>
 
 <script>
 const Q = new URLSearchParams(location.search);
@@ -313,6 +325,8 @@ const WHIPS_PER_TEAM = 7;
 let deck, index, numberShown, whipNow, curDet, notice;
 let pos = [], log = [], order = [], whips = [];
 let continueAll = false, ended = false, reshuffles = 0;
+let lastFx = null, fxSeq = 0, cardSeq = 0;
+let decision = null;   // risposta del concorrente collegato sulla frusta: null (attesa) | 'si' | 'no'   // esito dell'ultima carta e contatore carte, inviati ai telefoni
 const colorIdx = c => COLORS.indexOf(c);
 const finished = k => order.includes(k);
 const gameOver = () => ended || order.length === COLORS.length;
@@ -675,15 +689,7 @@ view3dToggle.addEventListener('change', () => set3d(view3dToggle.checked));
 if (window.ResizeObserver) new ResizeObserver(() => { if (mode3d && stageEl.clientWidth !== lastW3) layout3d(); }).observe(trackEl);
 window.addEventListener('resize', () => { if (mode3d) layout3d(); });
 
-const trackToggle = document.getElementById('trackToggle');
-function applyTrackOpt() {
-  document.getElementById('track').hidden = !trackToggle.checked;
-  try { localStorage.setItem('trackOn', trackToggle.checked ? '1' : '0'); } catch (e) {}
-}
-trackToggle.addEventListener('change', applyTrackOpt);
-try { trackToggle.checked = localStorage.getItem('trackOn') === '1'; } catch (e) {}
 buildTrack();
-applyTrackOpt();
 try { if (localStorage.getItem('view3d') === '1') { view3dToggle.checked = true; set3d(true); } } catch (e) {}
 
 function renderHistory() {
@@ -738,6 +744,7 @@ function newGame() {
   whips = COLORS.map(() => WHIPS_PER_TEAM);
   log = [];
   continueAll = false; ended = false; reshuffles = 0;
+  lastFx = null; cardSeq++; decision = null;
   render();
 }
 
@@ -777,19 +784,34 @@ function renderMain() {
     if (gameOver() && order.length === COLORS.length) info += ' Gara conclusa.';
     else if (choice()) info += ' Podio completo: continuare fino all\'ultimo?';
   } else if (numberShown && gameOver()) info = 'Gara terminata.';
+  if (waiting()) info += ' · attendo la decisione sulla frusta';
   infoEl.textContent = info;
   nextBtn.textContent = gameOver() ? 'Nuova partita' : choice() ? 'Continua fino all\'ultimo' : 'Prossima carta';
   updateButtons();
 }
 
+// c'è un telefono collegato per questo colore?
+function playerOn(k) { for (const c of conns) if (c.open && c.k === k) return true; return false; }
+// il mazziere deve aspettare la risposta frusta sì/no del concorrente collegato
+function waiting() {
+  if (index < 0 || index >= deck.length || numberShown) return false;
+  const k = colorIdx(deck[index].color);
+  return playerOn(k) && decision === null && (whips[k] > 0 || whipNow);
+}
+
 function updateButtons() {
   nextBtn.disabled = !numberShown;     // prossima carta solo dopo aver rivelato il numero
-  revealBtn.disabled = numberShown;    // rivela solo se il numero è ancora coperto
+  revealBtn.disabled = numberShown || waiting();    // rivela solo se il numero è ancora coperto e il concorrente collegato ha deciso
   const active = index >= 0 && index < deck.length;
   const k = active ? colorIdx(deck[index].color) : -1;
   whipBtn.textContent = !active ? 'Gioca frusta' : whipNow ? 'Frusta giocata (annulla)' : `Gioca frusta (${whips[k]})`;
   // la frusta si gioca solo dopo il colore e prima del numero; premendo di nuovo si annulla
   whipBtn.disabled = !active || numberShown || (!whipNow && whips[k] <= 0);
+  // con un concorrente collegato decide lui: il mazziere non può mettere o togliere la frusta
+  if (active && !numberShown && playerOn(k)) {
+    whipBtn.disabled = true;
+    whipBtn.textContent = waiting() ? `${deck[index].color.name} sta decidendo la frusta…` : whipNow ? 'Frusta giocata dal concorrente' : 'Nessuna frusta';
+  }
   // il pulsante prende il colore della carta in gioco
   const c = active ? deck[index] : null;
   whipBtn.style.background = c ? c.color.bg : '';
@@ -941,16 +963,36 @@ soundToggle.addEventListener('change', () => {
 });
 
 // suoni legati all'esito della carta appena rivelata
-function playSounds() {
+function soundPlan() {
   const k = curDet.k, fin = pos[k] > WIN_AFTER;
   const inCageNow = pos[k] > CAGE_FROM && pos[k] < CAGE_TO && !curDet.cage;
   const bad = !fin && (curDet.hit || inCageNow);          // ostacolo o ancora nella gabbia
   const goodWhip = curDet.whip && curDet.n >= 4;
-  if (fin && order.length === 1) { neigh(); applause(4.2); }   // vittoria: nitrito + ovazione
-  else if (fin) { neigh(); if (curDet.cage) applause(); }      // traguardo: nitrito
-  else if (curDet.cage) { applause(); if (goodWhip) neigh(); } // gabbia superata: applauso
-  else if (bad) oh();
-  else if (goodWhip) neigh();                                  // frusta riuscita
+  if (fin && order.length === 1) return 'win';            // vittoria: nitrito + ovazione
+  if (fin) return curDet.cage ? 'finCage' : 'fin';        // traguardo: nitrito
+  if (curDet.cage) return goodWhip ? 'cageNeigh' : 'cage';// gabbia superata: applauso
+  if (bad) return 'oh';
+  if (goodWhip) return 'neigh';                           // frusta riuscita
+  return '';
+}
+function playPlan(p) {
+  if (p === 'win') { neigh(); applause(4.2); }
+  else if (p === 'fin') neigh();
+  else if (p === 'finCage') { neigh(); applause(); }
+  else if (p === 'cageNeigh') { applause(); neigh(); }
+  else if (p === 'cage') applause();
+  else if (p === 'oh') oh();
+  else if (p === 'neigh') neigh();
+}
+function playSounds() { playPlan(soundPlan()); }
+function beep() {             // segnale acustico: tocca a te
+  const a = audio(); if (!a) return;
+  [880, 1175, 1568].forEach((f, i) => {
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + i * .14;
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.3, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .16);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + .18);
+  });
 }
 
 // esclamazione di gioia quando si frusta un 4 o un 5
@@ -998,22 +1040,31 @@ function cheerEffect(list, emoji, mood, force) {
   el.classList.add('show');
 }
 
+// esclamazione adatta all'esito della carta appena rivelata (o null)
+function outcomeFx() {
+  const inCage = pos[curDet.k] > CAGE_FROM && pos[curDet.k] < CAGE_TO;   // fermo tra il 22 e il 25
+  if (curDet.whip && inCage && !curDet.cage) return { list: CAGED, emoji: '\u{1F62C}', mood: true };   // frusta giocata ma ancora nella gabbia
+  if (curDet.whip && curDet.n <= 2 && !curDet.hit && [...OBSTACLES].some(o => o > curDet.from && o < pos[curDet.k]))
+    return { list: CONSOLE, emoji: '\u{1F605}', mood: 'meh' };   // punteggio basso ma ostacolo superato
+  if (curDet.whip && curDet.n >= 4) return { list: CHEERS, emoji: '\u{1F389}', mood: false };
+  if (curDet.whip && curDet.n <= 2) return { list: SADS, emoji: '\u{1F615}', mood: true };
+  if (curDet.whip) return { list: MEHS, emoji: '\u{1F642}', mood: 'meh' };
+  if (curDet.n >= 4 && whips[curDet.k] > 0) return { list: REGRETS, emoji: '\u{1F914}', mood: true };   // 4 o 5 non frustato pur avendo fruste
+  return null;
+}
+
 function revealNumber() {
-  if (numberShown) return;
+  if (numberShown || waiting()) return;
   numberShown = true;
   notice = false;
   applyMove();
+  const f = outcomeFx();
+  lastFx = { id: ++fxSeq, k: curDet.k, text: f ? f.list[Math.floor(Math.random() * f.list.length)] : '', emoji: f ? f.emoji : '',
+    mood: f ? f.mood : false, snd: soundPlan(), cage: curDet.cage, n: curDet.n };   // per il telefono del giocatore
   render();
   if (curDet.cage) cageEffect();
   playSounds();
-  const inCage = pos[curDet.k] > CAGE_FROM && pos[curDet.k] < CAGE_TO;   // fermo tra il 22 e il 25
-  if (curDet.whip && inCage && !curDet.cage) cheerEffect(CAGED, '\u{1F62C}', true);   // frusta giocata ma ancora nella gabbia
-  else if (curDet.whip && curDet.n <= 2 && !curDet.hit && [...OBSTACLES].some(o => o > curDet.from && o < pos[curDet.k]))
-    cheerEffect(CONSOLE, '\u{1F605}', 'meh');   // punteggio basso ma ostacolo superato
-  else if (curDet.whip && curDet.n >= 4) cheerEffect(CHEERS, '\u{1F389}', false);
-  else if (curDet.whip && curDet.n <= 2) cheerEffect(SADS, '\u{1F615}', true);
-  else if (curDet.whip) cheerEffect(MEHS, '\u{1F642}', 'meh');
-  else if (curDet.n >= 4 && whips[curDet.k] > 0) cheerEffect(REGRETS, '\u{1F914}', true);   // 4 o 5 non frustato pur avendo fruste
+  if (f) cheerEffect(f.list, f.emoji, f.mood);
   cardEl.classList.add('flip');
   setTimeout(() => cardEl.classList.remove('flip'), 250);
 }
@@ -1032,6 +1083,7 @@ function drawNext() {
   numberShown = false;
   whipNow = false;
   curDet = null;
+  cardSeq++; decision = null;
   render();
   if (notice) cheerEffect(['Carte esaurite: mazzo rimescolato!'], '\u{1F500}', 'meh', true);   // avviso, sempre mostrato
 }
@@ -1072,7 +1124,7 @@ function buildState() {
   return {
     v: 1, pos: pos.slice(), whips: whips.slice(), order: order.slice(), reshuffles, over: gameOver(),
     started: index >= 0, cur: index >= 0 && index < deck.length ? colorIdx(deck[index].color) : -1,
-    numberShown, whipNow,
+    numberShown, whipNow, fx: lastFx, cardSeq, decided: decision,
     log: log.map(d => ({ k: d.k, n: d.n, whip: d.whip, cage: d.cage, hit: d.hit, deckNo: d.deckNo, move: d.move }))
   };
 }
@@ -1135,8 +1187,19 @@ async function createRoom() {
     hostPeer.on('connection', c => {
       c.k = -1;
       c.on('open', () => { conns.add(c); c.send(buildState()); renderRoom(); });
-      c.on('data', m => { if (m && m.t === 'hello') { c.k = m.k; renderRoom(); c.send(buildState()); } });
-      const gone = () => { conns.delete(c); renderRoom(); };
+      c.on('data', m => {
+        if (!m) return;
+        if (m.t === 'hello') { c.k = m.k; renderRoom(); render(); }
+        else if (m.t === 'decide' && c.k >= 0 && index >= 0 && index < deck.length && !numberShown && !gameOver()
+          && colorIdx(deck[index].color) === c.k) {   // il concorrente decide la frusta dal suo telefono
+          const on = !!m.on;
+          if (on && !whipNow && whips[c.k] <= 0) return;
+          if (on !== whipNow) { whipNow = on; whips[c.k] += on ? -1 : 1; }
+          decision = on ? 'si' : 'no';
+          render();
+        }
+      });
+      const gone = () => { conns.delete(c); renderRoom(); render(); };
       c.on('close', gone); c.on('error', gone);
     });
     hostPeer.on('disconnected', () => { try { hostPeer.reconnect(); } catch (e) {} });
@@ -1166,11 +1229,11 @@ function startPlayer() {
   if (K < 0) { root.textContent = 'Colore non valido.'; return; }
   const C = COLORS[K], brd = C.fg === '#fff' ? '#fff' : '#111';
   document.title = 'Corsa Cavalli · ' + C.name;
-  let S = null, status = 'off', lastLog = 0;
+  let S = null, status = 'off', unlocked = false, seenFx = 0, seenCard = -1;
   const swatch = (c, txt, me) => `<span class="swatch${me ? ' me' : ''}" style="background:${c.bg};color:${c.fg};border-color:${c.fg === '#fff' ? '#fff' : '#111'}">${txt}</span>`;
   function draw() {
     const stTxt = status === 'ok' ? 'collegato' : 'non collegato…';
-    let h = `<div class="phead" style="background:${C.bg};color:${C.fg};border-color:${brd}"><b>${C.name.toUpperCase()}</b><span class="conn ${status}">${stTxt}</span></div>`;
+    let h = `<div class="phead" style="background:${C.bg};color:${C.fg};border-color:${brd}"><b>${C.name.toUpperCase()}</b><span><button id="pSnd">${!unlocked ? '\u{1F507} tocca per i suoni' : soundToggle.checked ? '\u{1F50A} suoni' : '\u{1F507} suoni off'}</button><span class="conn ${status}">${stTxt}</span></span></div>`;
     if (!S) { root.innerHTML = h + '<div class="pbox status">In attesa del mazziere…</div>'; return; }
     const mine = S.log.filter(d => d.k === K), place = S.order.indexOf(K), cell = Math.min(S.pos[K], 50);
     // classifica: prima chi è arrivato, poi per casella
@@ -1183,13 +1246,17 @@ function startPlayer() {
     h += `<div class="pbox"><div class="score"><span class="big">${place >= 0 ? '\u{1F3C1}' : cell}</span><small>${place >= 0 ? (['\u{1F947}', '\u{1F948}', '\u{1F949}'][place] || '') + ' ' + (place + 1) + '° posto' : 'casella su 50'}</small></div>` +
       `<div class="bar"><i style="width:${Math.min(100, S.pos[K] / 50 * 100)}%"></i></div><div class="sub">${S.started ? myRank + '° in classifica' : 'si parte!'}</div></div>`;
     // stato della carta in gioco
-    let msg = '', me = false;
+    let msg = '', me = false, turn = false;
     if (S.over) msg = 'Gara terminata.';
     else if (!S.started) msg = 'In attesa della prima carta…';
-    else if (S.cur === K && !S.numberShown) { msg = '\u{1F0CF} È uscito il tuo colore!' + (S.whipNow ? ' \u26A1 Frusta in gioco: ×2' : ''); me = true; }
+    else if (S.cur === K && !S.numberShown) { msg = '\u{1F0CF} È uscito il tuo colore!' + ' Frusti sì o no?'; me = true; turn = true; }
     else if (S.cur === K && mine.length) { const d = mine[mine.length - 1]; msg = `Hai fatto ${d.n}${d.whip ? '×2' : ''}${d.cage ? ' + gabbia ' + d.n : ''}${d.hit ? ' · ostacolo −1' : ''} → ${d.move >= 0 ? '+' : ''}${d.move} caselle`; me = true; }
     else if (S.cur >= 0) msg = `Esce il ${COLORS[S.cur].name}` + (S.numberShown ? ' (numero rivelato)' : '');
-    if (msg) h += `<div class="pbox status${me ? ' me' : ''}">${msg}</div>`;
+    const noW = S.whips[K] <= 0 && S.decided !== 'si';
+    const wbtn = turn ? `<div class="dec"><button id="pYes" class="${S.decided === 'si' ? 'on' : ''}"${noW ? ' disabled' : ''}>\u26A1 SÌ, frusto${S.decided === 'si' ? '' : ' (' + S.whips[K] + ')'}</button>` +
+      `<button id="pNo" class="${S.decided === 'no' ? 'on' : ''}">NO, vado liscio</button></div>` +
+      `<div class="sub">${noW ? 'Nessuna frusta rimasta' : S.decided ? 'Risposta inviata: puoi cambiarla finché il mazziere non gira la carta' : 'Il mazziere aspetta la tua risposta'}</div>` : '';
+    if (msg) h += `<div class="pbox status${me ? ' me' : ''}">${msg}${wbtn}</div>`;
     // fruste
     h += `<div class="pbox"><h3>Fruste rimaste: ${S.whips[K]} su 7</h3><div class="pips">` +
       Array.from({ length: 7 }, (_, q) => `<span class="whip${q < S.whips[K] ? '' : ' used'}"></span>`).join('') + '</div></div>';
@@ -1213,6 +1280,30 @@ function startPlayer() {
       rank.map(k => swatch(COLORS[k], S.order.includes(k) ? '\u{1F3C1}' : Math.min(S.pos[k], 50), k === K)).join('') + '</div></div>';
     root.innerHTML = h;
   }
+  const myTurn = st => st.started && !st.over && st.cur === K && !st.numberShown;
+  const pop = (id, text, cls) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.textContent = text; el.className = 'pfx' + (cls ? ' ' + cls : '');
+    void el.getBoundingClientRect(); el.classList.add('show');
+  };
+  const turnAlert = () => { pop('pTurn', '\u{1F0CF} TOCCA A TE!'); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); };
+  const resultFx = f => {
+    if (f.cage) pop('pCage', '\u{1F3C7} GABBIA SUPERATA! +' + f.n);
+    if (f.text) pop('pFx', f.text + ' ' + f.emoji, f.mood === true ? 'sad' : f.mood === 'meh' ? 'meh' : '');
+    playPlan(f.snd);
+    if (navigator.vibrate) navigator.vibrate(200);
+  };
+  root.addEventListener('click', e => {
+    if (conn && conn.open && S && e.target.closest('#pYes')) conn.send({ t: 'decide', on: true });
+    if (conn && conn.open && S && e.target.closest('#pNo')) conn.send({ t: 'decide', on: false });
+    if (e.target.closest('#pSnd')) {
+      soundToggle.checked = !soundToggle.checked;
+      try { localStorage.setItem('soundOn', soundToggle.checked ? '1' : '0'); } catch (x) {}
+      if (soundToggle.checked) beep();
+      draw();
+    }
+  });
+  document.addEventListener('pointerdown', () => { unlocked = true; audio(); const b = document.getElementById('pSnd'); if (b) b.textContent = soundToggle.checked ? '\u{1F50A} suoni' : '\u{1F507} suoni off'; }, { once: true });
   draw();
   let peer = null, conn = null, timer = null;
   const retry = () => { status = 'off'; draw(); clearTimeout(timer); timer = setTimeout(connect, 3000); };
@@ -1222,8 +1313,14 @@ function startPlayer() {
     conn = peer.connect(peerId(Q.get('stanza')), { reliable: true });
     conn.on('open', () => { status = 'ok'; conn.send({ t: 'hello', k: K }); draw(); });
     conn.on('data', st => {
-      if (S && st.log.length > lastLog && st.log[st.log.length - 1].k === K && navigator.vibrate) navigator.vibrate(200);
-      lastLog = st.log.length; S = st; draw();
+      const first = !S;
+      S = st;
+      if (first) { seenFx = st.fx ? st.fx.id : 0; seenCard = st.cardSeq; if (myTurn(st)) turnAlert(); }
+      else {
+        if (st.cardSeq !== seenCard) { seenCard = st.cardSeq; if (myTurn(st)) turnAlert(); }
+        if (st.fx && st.fx.id > seenFx) { seenFx = st.fx.id; if (st.fx.k === K) resultFx(st.fx); }
+      }
+      draw();
     });
     conn.on('close', retry); conn.on('error', retry);
   }
