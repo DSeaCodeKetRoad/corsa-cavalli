@@ -224,6 +224,12 @@
   #pTurn { top: 45%; font-size: clamp(2rem, 10vw, 3.6rem); color: #222; background: #f2c14e; border-radius: 18px; padding: 14px 22px; box-shadow: 0 0 40px #f2c14e; }
   #pTurn.show { animation-duration: 2.6s; }
   /* numero uscito per il proprio colore: a tutto schermo, poi si rimpicciolisce nella casellina dello stato */
+  /* ingresso del concorrente: il tocco sblocca l'audio del telefono */
+  #pJoin { display: none; position: fixed; inset: 0; z-index: 80; width: 100%; border: 0; border-radius: 0; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
+  body.player #pJoin.on { display: flex; }
+  #pJoin b { font-size: clamp(2.6rem, 15vw, 5rem); letter-spacing: .08em; line-height: 1; }
+  #pJoin .go { font-size: 1.5rem; font-weight: 800; background: #f2c14e; color: #222; border-radius: 16px; padding: 20px 26px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+  #pJoin small { font-size: 1rem; font-weight: 500; }
   #pBig { position: fixed; inset: 0; z-index: 55; display: none; align-items: center; justify-content: center; pointer-events: none; overflow: hidden; }
   body.player #pBig.on { display: flex; }
   #pBigBg { position: absolute; inset: 0; }
@@ -240,7 +246,7 @@
   #pSnd { min-height: 30px; padding: 2px 8px; font-size: .8rem; margin-right: 6px; background: rgba(0,0,0,.35); color: #fff; font-weight: 600; }
   #playerView { display: none; }
   body.player { display: block; padding: 0; background: #15291f; }
-  body.player > *:not(#playerView):not(.pfx):not(#pBig) { display: none !important; }
+  body.player > *:not(#playerView):not(.pfx):not(#pBig):not(#pJoin) { display: none !important; }
   body.player #playerView { display: flex; flex-direction: column; gap: 14px; align-items: stretch; min-height: 100dvh; max-width: 560px; margin: 0 auto; padding: 12px 12px 28px; }
   #playerView .phead { border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 3px solid; }
   #playerView .phead b { font-size: 1.5rem; letter-spacing: .12em; }
@@ -316,6 +322,7 @@
     <div class="foot"><button id="roomNew">Cambia squadre (nuovi QR)</button><button id="roomClose">Chiudi stanza</button><button class="roomBack">Torna al gioco</button></div>
   </div></div>
   <div id="playerView"></div>
+  <button id="pJoin"></button>
   <div id="pBig"><div id="pBigBg"></div><div id="pBigNum"></div></div><div id="pTurn" class="pfx"></div><div id="pCage" class="pfx"></div><div id="pFx" class="pfx"></div>
 
 <script>
@@ -1009,7 +1016,7 @@ function audio() {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});     // 'suspended' o, su iPhone, 'interrupted'
   return audioCtx;
 }
 
@@ -1124,11 +1131,12 @@ function playPlan(p) {
 function playSounds() { playPlan(soundPlan()); }
 function beep() {             // segnale acustico: tocca a te
   const a = audio(); if (!a) return;
-  [880, 1175, 1568].forEach((f, i) => {
+  [880, 1175, 1568, 0, 880, 1175, 1568].forEach((f, i) => {      // due volte, onda quadra: si sente meglio dagli altoparlanti piccoli
+    if (!f) return;
     const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + i * .14;
-    o.type = 'sine'; o.frequency.value = f;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.3, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .16);
-    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + .18);
+    o.type = 'square'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.5, t + .015); g.gain.setValueAtTime(.5, t + .09); g.gain.exponentialRampToValueAtTime(.001, t + .135);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + .14);
   });
 }
 
@@ -1458,7 +1466,15 @@ function startPlayer() {
     el.textContent = text; el.className = 'pfx' + (cls ? ' ' + cls : '');
     void el.getBoundingClientRect(); el.classList.add('show');
   };
-  const turnAlert = () => { pop('pTurn', '\u{1F0CF} TOCCA A TE!'); beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); };
+  const ring = () => { beep(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); };
+  // promemoria: ogni 5 secondi finché il concorrente non risponde sì o no (solo se il mazziere sta davvero aspettando)
+  let ringTimer = null;
+  const mustAnswer = () => S && status === 'ok' && myTurn(S) && S.decided === null && (S.whips[K] > 0 || S.whipNow);
+  const turnAlert = () => {
+    pop('pTurn', '\u{1F0CF} TOCCA A TE!'); ring();
+    clearInterval(ringTimer);
+    ringTimer = setInterval(() => { if (mustAnswer()) ring(); else clearInterval(ringTimer); }, 5000);
+  };
   // numero gigante che si rimpicciolisce fino alla casellina nello stato; ritorna dopo quanti ms è finito
   let bigAnims = [], fxTimer = null;
   const stopBig = () => { clearTimeout(fxTimer); bigAnims.forEach(a => a.cancel()); bigAnims = []; document.getElementById('pBig').classList.remove('on'); };
@@ -1500,7 +1516,18 @@ function startPlayer() {
       draw();
     }
   });
-  document.addEventListener('pointerdown', () => { unlocked = true; audio(); const b = document.getElementById('pSnd'); if (b) b.textContent = soundToggle.checked ? '\u{1F50A} suoni' : '\u{1F507} suoni off'; }, { once: true });
+  const join = document.getElementById('pJoin');
+  join.style.background = C.bg; join.style.color = C.fg;
+  join.innerHTML = `<b>${C.name.toUpperCase()}</b><span class="go">Tocca per entrare in gara</span><small>\u{1F50A} attiva i suoni: alza il volume</small>`;
+  join.classList.add('on');
+  join.addEventListener('click', () => {
+    join.classList.remove('on');
+    unlocked = true; soundToggle.checked = true;
+    try { localStorage.setItem('soundOn', '1'); } catch (e) {}
+    draw();
+    if (S && myTurn(S)) turnAlert(); else beep();      // il bip conferma che i suoni funzionano
+  });
+  document.addEventListener('click', () => { if (unlocked) audio(); });      // riattiva l'audio dopo una chiamata o il blocco schermo
   draw();
   let peer = null, conn = null, timer = null, fresh = true;
   const retry = () => { if (conn && conn.open) return; status = 'off'; draw(); clearTimeout(timer); timer = setTimeout(connect, 3000); };
