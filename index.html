@@ -182,12 +182,16 @@
   #stats thead th { border-top: 0; font-size: .78rem; font-weight: 600; opacity: .8; white-space: normal; vertical-align: bottom; }
   #stats th:first-child { text-align: left; }
   #stats i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 2px solid #fff; margin-right: 8px; vertical-align: -3px; }
+  .wbar { width: 100%; min-width: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.15); overflow: hidden; }
+  .wbar span { display: block; height: 100%; background: #f2c14e; }
+  #stats .snote { margin: 6px 0 0; font-size: .8rem; opacity: .75; }
   #stats tr.out { opacity: .5; }
   @media (max-width: 600px) {
     #viewTabs { gap: 6px; }
     #viewTabs label { font-size: .75rem; padding: 4px; text-align: center; }
     #viewTabs input { display: none; }     /* quattro voci: basta il colore per capire se è attiva */
     #stats { padding: 12px; }
+    .wbar { min-width: 20px; }
   }
 
   /* ---------- Stanza online (mazziere) e vista del giocatore ---------- */
@@ -791,6 +795,47 @@ function gameStats() {
   });
   return teams;
 }
+// Probabilità di vittoria: si simulano tanti finali di gara con le carte rimaste (i conteggi, non l'ordine del mazzo).
+// Ipotesi sulle fruste: ogni squadra distribuisce quelle che le restano sulle carte che le servono per arrivare.
+const WIN_SIMS = 5000, AVG_CARD = 35 / 15;
+let winCache = { key: '', p: null };
+function winChances(teams) {
+  if (order.length) return COLORS.map((_, k) => k === order[0] ? 1 : 0);      // qualcuno ha già vinto
+  const hidden = index >= 0 && index < deck.length && !numberShown ? colorIdx(deck[index].color) : -1;
+  const key = [cardSeq, log.length, hidden, whipNow, decision].join();
+  if (winCache.key === key) return winCache.p;
+  const K = COLORS.length, NN = 5, full = [1, 2, 3, 4, 5].map(n => COPIES[n]), fullTot = full.reduce((a, b) => a + b, 0);
+  const left0 = new Array(K * NN), tot0 = new Array(K);
+  teams.forEach(t => { tot0[t.k] = t.tot; for (let i = 0; i < NN; i++) left0[t.k * NN + i] = t.left[i + 1]; });
+  const wins = new Array(K).fill(0);
+  for (let g = 0; g < WIN_SIMS; g++) {
+    const left = left0.slice(), tot = tot0.slice(), at = pos.slice(), wh = whips.slice();
+    let all = tot.reduce((a, b) => a + b, 0), first = hidden;
+    for (;;) {
+      if (!all) {                                   // mazzo esaurito: si rimescola
+        for (let k = 0; k < K; k++) { tot[k] = fullTot; for (let i = 0; i < NN; i++) left[k * NN + i] = full[i]; }
+        all = K * fullTot;
+      }
+      let k = first;
+      if (k < 0) { let x = Math.random() * all; k = 0; while (k < K - 1 && x >= tot[k]) x -= tot[k++]; }
+      let y = Math.floor(Math.random() * tot[k]), i = 0;
+      while (y >= left[k * NN + i]) y -= left[k * NN + i++];
+      left[k * NN + i]--; tot[k]--; all--;
+      let whip;
+      if (first >= 0 && whipNow) whip = true;       // frusta già giocata (e già scalata)
+      else if (first >= 0 && decision === 'no') whip = false;
+      else {
+        whip = wh[k] > 0 && Math.random() * Math.max(1, (WIN_AFTER + 1 - at[k]) / AVG_CARD - wh[k]) < wh[k];
+        if (whip) wh[k]--;
+      }
+      first = -1;
+      at[k] = landing(at[k], i + 1, whip).to;
+      if (at[k] > WIN_AFTER) { wins[k]++; break; }
+    }
+  }
+  winCache = { key, p: wins.map(w => w / WIN_SIMS) };
+  return winCache.p;
+}
 function renderStats() {
   if (PLAYER) return;
   const T = gameStats(), sum = f => T.reduce((a, t) => a + t[f], 0);
@@ -799,18 +844,26 @@ function renderStats() {
   const name = t => `<th scope="row"><i style="background:${COLORS[t.k].bg}"></i>${COLORS[t.k].name}</th>`;
   const table = (heads, rows) => `<div class="sscroll"><table><thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   const row = (t, cells) => `<tr${finished(t.k) ? ' class="out"' : ''}>${name(t)}${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
-  const next = sum('next'), nums = [5, 4, 3, 2, 1];
+  const nums = [5, 4, 3, 2, 1], win = winChances(T);
+  if (!sum('next')) T.forEach(t => { t.next = finished(t.k) ? 0 : 15; });      // carte esaurite: la prossima esce dal mazzo rimescolato
+  const next = sum('next');
+  const pct = p => p <= 0 ? (order.length ? '0%' : '&lt;1%') : p < .01 ? '&lt;1%' : p > .99 && p < 1 ? '&gt;99%' : p === 1 && !order.length ? '&gt;99%' : Math.round(p * 100) + '%';
   document.getElementById('stats').innerHTML = '<h2>Statistiche</h2><div class="stiles">' +
     tile(sum('cards'), 'carte giocate') + tile(avg(sum('sum'), sum('cards')), 'numero medio') +
     tile(sum('whips'), 'fruste giocate') + tile(avg(sum('whipSum'), sum('whips')), 'numero medio frustato') +
     tile(sum('hits'), 'ostacoli colpiti') + tile(sum('cages'), 'gabbie superate') + tile(reshuffles, 'rimescolamenti') + '</div>' +
+    '<h3>Probabilità</h3>' +
+    table(['Cavallo', 'Carte rimaste', 'Prossima carta', 'Vittoria', ''],
+      T.map(t => row(t, [...(finished(t.k) || gameOver() ? ['–', '–'] : [`${t.next} su ${next}`, Math.round(t.next / next * 100) + '%']),
+        `<b>${pct(win[t.k])}</b>`, `<div class="wbar"><span style="width:${win[t.k] * 100}%"></span></div>`]))) +
+    `<p class="snote">${order.length ? 'La gara ha già un vincitore.' : 'Vittoria: stima su ' + WIN_SIMS.toLocaleString('it-IT') + ' finali di gara simulati con posizioni, carte e fruste rimaste, supponendo che ogni squadra usi tutte le sue fruste prima del traguardo.'}</p>` +
     '<h3>Andamento dei cavalli</h3>' +
     table(['Cavallo', 'Casella', 'Carte uscite', 'Numero medio', 'Caselle per carta', 'Fruste giocate', 'Numero medio frustato', 'Ostacoli', 'Gabbie'],
       T.map(t => row(t, [finished(t.k) ? order.indexOf(t.k) + 1 + '° posto' : pos[t.k], t.cards, avg(t.sum, t.cards), avg(t.moved, t.cards), t.whips, avg(t.whipSum, t.whips), t.hits, t.cages]))) +
     '<h3>Carte ancora da uscire nel mazzo</h3>' +
-    table(['Cavallo', ...nums.map(n => 'N. ' + n), 'Totale', 'Numero medio', 'Probabilità prossimo colore'],
-      T.map(t => row(t, finished(t.k) ? [...nums, 0, 0, 0].map(() => '–')
-        : [...nums.map(n => t.left[n]), t.tot, avg(t.leftSum, t.tot), next && !gameOver() ? Math.round(t.next / next * 100) + '%' : '–'])));
+    table(['Cavallo', ...nums.map(n => 'N. ' + n), 'Totale', 'Numero medio'],
+      T.map(t => row(t, finished(t.k) ? [...nums, 0, 0].map(() => '–')
+        : [...nums.map(n => t.left[n]), t.tot, avg(t.leftSum, t.tot)])));
 }
 
 function newGame() {
@@ -911,13 +964,17 @@ function playWhip() {
 // Applica la carta scoperta: avanzamento = numero (×2 con frusta); se con quella sola mossa si supera
 // sia il 22 che il 25 (gabbia) si aggiunge il valore della carta; su un ostacolo si resta sulla casella prima;
 // chi supera il 50 va sul podio.
-function applyMove() {
-  const c = deck[index], k = colorIdx(c.color), n = c.number, from = pos[k];
-  let to = from + n * (whipNow ? 2 : 1);
+function landing(from, n, whip) {
+  let to = from + n * (whip ? 2 : 1);
   const cage = from < CAGE_FROM && to > CAGE_TO;
   if (cage) to += n;
   const hit = OBSTACLES.has(to);
   if (hit) to--;                       // sbatte sull'ostacolo: perde un punto
+  return { to, cage, hit };
+}
+function applyMove() {
+  const c = deck[index], k = colorIdx(c.color), n = c.number, from = pos[k];
+  const { to, cage, hit } = landing(from, n, whipNow);
   pos[k] = to;
   curDet = { k, n, whip: whipNow, cage, hit, from, deckNo: reshuffles, move: to - from };
   log.push(curDet);
