@@ -196,6 +196,8 @@
   #roomDlg.open { display: block; }
   #roomDlg .box { max-width: 980px; margin: 0 auto; background: #15291f; border-radius: 16px; padding: 16px; }
   #roomDlg h2 { margin: 0 0 4px; font-size: 1.2rem; }
+  #roomDlg .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  #roomClose { background: transparent; color: #f2f2f2; border: 1px solid rgba(255,255,255,.4); font-weight: 400; }
   #roomDlg p { margin: 4px 0 12px; opacity: .8; font-size: .9rem; }
   #roomDlg .warn { background: #7a4b00; padding: 8px 10px; border-radius: 8px; opacity: 1; }
   #roomGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
@@ -295,11 +297,11 @@
   <button id="shuffle">Nuova partita</button>
 
   <div id="roomDlg"><div class="box">
-    <h2>📱 Stanza <span id="roomCode"></span></h2>
+    <div class="top"><h2>📱 Stanza <span id="roomCode"></span></h2><button class="roomBack">Torna al gioco</button></div>
     <p>Ogni concorrente inquadra il QR del proprio colore con la fotocamera (o riceve il link). Tieni questa pagina aperta e il telefono acceso: se si chiude, la partita si ferma per tutti.</p>
     <p class="warn" id="roomWarn" hidden></p>
     <div id="roomGrid"></div>
-    <div class="foot"><button id="roomClose">Chiudi stanza</button><button id="roomHide">Nascondi</button></div>
+    <div class="foot"><button id="roomClose">Chiudi stanza</button><button class="roomBack">Torna al gioco</button></div>
   </div></div>
   <div id="playerView"></div>
   <div id="pTurn" class="pfx"></div><div id="pCage" class="pfx"></div><div id="pFx" class="pfx"></div>
@@ -1289,7 +1291,7 @@ function closeRoom() {
   renderRoom();
 }
 roomBtn.addEventListener('click', () => { if (roomCode) { renderRoom(); roomDlg.classList.add('open'); } else createRoom(); });
-document.getElementById('roomHide').addEventListener('click', () => roomDlg.classList.remove('open'));
+document.querySelectorAll('.roomBack').forEach(b => b.addEventListener('click', () => roomDlg.classList.remove('open')));
 document.getElementById('roomClose').addEventListener('click', () => { if (confirm('Chiudere la stanza? I telefoni si scollegheranno.')) closeRoom(); });
 
 // --- lato concorrente ---
