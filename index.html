@@ -131,6 +131,7 @@
     body.side #game { grid-column: 1; grid-row: 2 / span 2; }
     body.side #track { grid-column: 2; grid-row: 2; order: 0; width: 100%; }
     body.side #history { grid-column: 2; grid-row: 3; order: 0; width: 100%; min-width: 0; }
+    body.side #stats { grid-column: 1 / -1; grid-row: 4; width: 100%; }
   }
   #view3dOpt { font-size: .95rem; opacity: .85; cursor: pointer; display: flex; align-items: center; gap: 8px; }
   #view3dOpt input { width: 20px; height: 20px; }
@@ -155,7 +156,7 @@
   #soundOpt input { width: 20px; height: 20px; }
   #cheerOpt { font-size: .95rem; opacity: .85; cursor: pointer; display: flex; align-items: center; gap: 8px; }
   #cheerOpt input { width: 20px; height: 20px; }
-  /* tre check indipendenti per mostrare carte, punteggio e percorso (anche tutti insieme) */
+  /* check indipendenti per mostrare carte, punteggio, percorso e statistiche (anche tutti insieme) */
   #viewTabs { display: flex; gap: 8px; position: sticky; top: 0; z-index: 20; width: 100%; padding: 6px 0;
     background: #1d3b2a; justify-content: center; }
   #viewTabs label { flex: 1 1 0; max-width: 200px; min-height: 44px; display: flex; align-items: center;
@@ -165,6 +166,29 @@
   #viewTabs input { width: 18px; height: 18px; }
   body.hide-carte #game, body.hide-punteggio #history, body.hide-percorso #track { display: none !important; }
   #hint { font-size: .9rem; opacity: .6; }
+  /* ---------- Statistiche (mazziere) ---------- */
+  body.hide-statistiche #stats { display: none; }
+  #stats { flex: 1 0 100%; max-width: 1100px; min-width: 0; margin: 0 auto; background: rgba(0,0,0,.25); border-radius: 14px; padding: 16px; }
+  body.side #stats { order: 4; }
+  #stats h2 { margin: 0 0 10px; font-size: 1rem; opacity: .8; }
+  #stats h3 { margin: 18px 0 6px; font-size: .95rem; opacity: .8; }
+  .stiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .stile { background: rgba(255,255,255,.08); border-radius: 10px; padding: 8px 10px; }
+  .stile b { display: block; font-size: 1.5rem; line-height: 1.2; }
+  .stile span { font-size: .8rem; opacity: .8; }
+  .sscroll { overflow-x: auto; }
+  #stats table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  #stats th, #stats td { padding: 6px 8px; text-align: right; border-top: 1px solid rgba(255,255,255,.12); white-space: nowrap; }
+  #stats thead th { border-top: 0; font-size: .78rem; font-weight: 600; opacity: .8; white-space: normal; vertical-align: bottom; }
+  #stats th:first-child { text-align: left; }
+  #stats i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 2px solid #fff; margin-right: 8px; vertical-align: -3px; }
+  #stats tr.out { opacity: .5; }
+  @media (max-width: 600px) {
+    #viewTabs { gap: 6px; }
+    #viewTabs label { font-size: .75rem; padding: 4px; text-align: center; }
+    #viewTabs input { display: none; }     /* quattro voci: basta il colore per capire se è attiva */
+    #stats { padding: 12px; }
+  }
 
   /* ---------- Stanza online (mazziere) e vista del giocatore ---------- */
   #roomBtn { font-size: .95rem; min-height: 40px; padding: 8px 14px; background: rgba(255,255,255,.12); color: #f2f2f2; border: 1px solid rgba(255,255,255,.35); font-weight: 600; }
@@ -239,6 +263,7 @@
     <label data-v="carte"><input type="checkbox" checked> 🃏 Carte</label>
     <label data-v="punteggio"><input type="checkbox" checked> 📊 Punteggio</label>
     <label data-v="percorso"><input type="checkbox" checked> 🏇 Percorso</label>
+    <label data-v="statistiche"><input type="checkbox" checked> 📈 Statistiche</label>
   </nav>
   <div id="cageFx"></div>
   <div id="cheerFx"></div>
@@ -266,6 +291,7 @@
   <button id="roomBtn">📱 Collega i telefoni dei concorrenti</button>
   </div>
   <div id="history"></div>
+  <section id="stats"></section>
   <button id="shuffle">Nuova partita</button>
 
   <div id="roomDlg"><div class="box">
@@ -734,6 +760,49 @@ function renderHistory() {
   });
 }
 
+// ---------- Statistiche: solo dati già noti a tutti (carte uscite), mai l'ordine del mazzo ----------
+function gameStats() {
+  const hidden = index >= 0 && index < deck.length && !numberShown ? colorIdx(deck[index].color) : -1;   // colore scoperto, numero ancora coperto
+  const teams = COLORS.map((c, k) => {
+    const mine = log.filter(d => d.k === k), wh = mine.filter(d => d.whip), left = {};
+    for (const n in COPIES) left[n] = finished(k) ? 0 : COPIES[n] - mine.filter(d => d.deckNo === reshuffles && d.n === +n).length;
+    const tot = Object.values(left).reduce((a, b) => a + b, 0);
+    return {
+      k, cards: mine.length, sum: mine.reduce((a, d) => a + d.n, 0), moved: mine.reduce((a, d) => a + d.move, 0),
+      whips: wh.length, whipSum: wh.reduce((a, d) => a + d.n, 0), hits: mine.filter(d => d.hit).length, cages: mine.filter(d => d.cage).length,
+      left, tot, leftSum: Object.entries(left).reduce((a, [n, q]) => a + n * q, 0),
+      next: tot - (hidden === k ? 1 : 0)            // carte di questo colore che possono uscire alla prossima pescata
+    };
+  });
+  teams.sort((a, b) => {                            // classifica: prima chi è arrivato, poi per casella
+    const pa = order.indexOf(a.k), pb = order.indexOf(b.k);
+    if (pa >= 0 || pb >= 0) return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb);
+    return pos[b.k] - pos[a.k];
+  });
+  return teams;
+}
+function renderStats() {
+  if (PLAYER) return;
+  const T = gameStats(), sum = f => T.reduce((a, t) => a + t[f], 0);
+  const avg = (a, b) => b ? (a / b).toFixed(1).replace('.', ',') : '–';
+  const tile = (v, l) => `<div class="stile"><b>${v}</b><span>${l}</span></div>`;
+  const name = t => `<th scope="row"><i style="background:${COLORS[t.k].bg}"></i>${COLORS[t.k].name}</th>`;
+  const table = (heads, rows) => `<div class="sscroll"><table><thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const row = (t, cells) => `<tr${finished(t.k) ? ' class="out"' : ''}>${name(t)}${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+  const next = sum('next'), nums = [5, 4, 3, 2, 1];
+  document.getElementById('stats').innerHTML = '<h2>Statistiche</h2><div class="stiles">' +
+    tile(sum('cards'), 'carte giocate') + tile(avg(sum('sum'), sum('cards')), 'numero medio') +
+    tile(sum('whips'), 'fruste giocate') + tile(avg(sum('whipSum'), sum('whips')), 'numero medio frustato') +
+    tile(sum('hits'), 'ostacoli colpiti') + tile(sum('cages'), 'gabbie superate') + tile(reshuffles, 'rimescolamenti') + '</div>' +
+    '<h3>Andamento dei cavalli</h3>' +
+    table(['Cavallo', 'Casella', 'Carte uscite', 'Numero medio', 'Caselle per carta', 'Fruste giocate', 'Numero medio frustato', 'Ostacoli', 'Gabbie'],
+      T.map(t => row(t, [finished(t.k) ? order.indexOf(t.k) + 1 + '° posto' : pos[t.k], t.cards, avg(t.sum, t.cards), avg(t.moved, t.cards), t.whips, avg(t.whipSum, t.whips), t.hits, t.cages]))) +
+    '<h3>Carte ancora da uscire nel mazzo</h3>' +
+    table(['Cavallo', ...nums.map(n => 'N. ' + n), 'Totale', 'Numero medio', 'Probabilità prossimo colore'],
+      T.map(t => row(t, finished(t.k) ? [...nums, 0, 0, 0].map(() => '–')
+        : [...nums.map(n => t.left[n]), t.tot, avg(t.leftSum, t.tot), next && !gameOver() ? Math.round(t.next / next * 100) + '%' : '–'])));
+}
+
 function newGame() {
   order = [];
   deck = shuffle(buildDeck());
@@ -751,6 +820,7 @@ function newGame() {
 function render() { renderMain(); broadcast(); }
 function renderMain() {
   renderHistory();
+  renderStats();
   renderTrack();
   cardEl.classList.remove('end');
   document.getElementById('endRace').hidden = !(numberShown && choice());
@@ -1002,10 +1072,10 @@ const CAGED = ['Ahi, ancora nella gabbia...', 'Intrappolato!', 'Nemmeno la frust
 const REGRETS = ['Peccato...', 'Forse era meglio frustare', 'Ci voleva più coraggio', 'Oh No!', 'Uhm...'];
 const SADS = ['Uhm...', 'Peccato...', 'Speriamo meglio la prossima volta', 'Pazienza...', 'Eh, non è andata...', 'Sarà per la prossima', 'Che sfortuna...'];
 const MEHS = ['Non male!', 'Discreto!', 'Può andare!', 'Si poteva fare di più... ma va bene', 'Poteva andare peggio...', 'Ci siamo!'];
-// tablet/cellulare: tre check indipendenti per mostrare carte, punteggio e percorso (anche tutti insieme)
+// check indipendenti per mostrare carte, punteggio, percorso e statistiche (anche tutti insieme)
 (function () {
   const labels = document.querySelectorAll('#viewTabs label');
-  let st = { carte: true, punteggio: true, percorso: true };
+  let st = { carte: true, punteggio: true, percorso: true, statistiche: true };
   try { st = Object.assign(st, JSON.parse(localStorage.getItem('views') || '{}')); } catch (e) {}
   const apply = () => {
     labels.forEach(l => {
@@ -1018,7 +1088,7 @@ const MEHS = ['Non male!', 'Discreto!', 'Può andare!', 'Si poteva fare di più.
   };
   labels.forEach(l => l.querySelector('input').addEventListener('change', e => {
     st[l.dataset.v] = e.target.checked;
-    if (!st.carte && !st.punteggio && !st.percorso) st.carte = true;     // almeno un elemento resta visibile
+    if (!Object.values(st).some(Boolean)) st.carte = true;     // almeno un elemento resta visibile
     apply();
   }));
   apply();
