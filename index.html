@@ -192,6 +192,7 @@
     #viewTabs input { display: none; }     /* quattro voci: basta il colore per capire se è attiva */
     #stats { padding: 12px; }
     .wbar { min-width: 20px; }
+    #stats tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 96px; }
   }
 
   /* ---------- Stanza online (mazziere) e vista del giocatore ---------- */
@@ -230,6 +231,12 @@
   #pJoin b { font-size: clamp(2.6rem, 15vw, 5rem); letter-spacing: .08em; line-height: 1; }
   #pJoin .go { font-size: 1.5rem; font-weight: 800; background: #f2c14e; color: #222; border-radius: 16px; padding: 20px 26px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
   #pJoin small { font-size: 1rem; font-weight: 500; }
+  #pJoin label { display: flex; flex-direction: column; gap: 6px; width: min(100%, 320px); font-weight: 600; text-align: center; }
+  #pJoin input { width: 100%; font-size: 1.3rem; font-weight: 700; text-align: center; padding: 12px; border-radius: 12px; border: 2px solid #222; background: #fff; color: #111; -webkit-user-select: text; user-select: text; }
+  #pEdit { min-height: 30px; padding: 2px 8px; font-size: .8rem; margin-right: 6px; background: rgba(0,0,0,.35); color: #fff; font-weight: 600; }
+  #playerView .phead { flex-wrap: wrap; }
+  #playerView .conn { display: inline-block; white-space: nowrap; }
+  #playerView .phead .pn { display: block; font-size: 1.1rem; font-weight: 700; letter-spacing: 0; overflow-wrap: anywhere; }
   #pBig { position: fixed; inset: 0; z-index: 55; display: none; align-items: center; justify-content: center; pointer-events: none; overflow: hidden; }
   body.player #pBig.on { display: flex; }
   #pBigBg { position: absolute; inset: 0; }
@@ -322,7 +329,9 @@
     <div class="foot"><button id="roomNew">Cambia squadre (nuovi QR)</button><button id="roomClose">Chiudi stanza</button><button class="roomBack">Torna al gioco</button></div>
   </div></div>
   <div id="playerView"></div>
-  <button id="pJoin"></button>
+  <form id="pJoin" autocomplete="off"><b id="pJoinColor"></b>
+    <label>Nome della squadra (facoltativo)<input id="pName" type="text" maxlength="16" placeholder="Scrivi il nome" enterkeyhint="done" autocapitalize="words" spellcheck="false"></label>
+    <button class="go" id="pGo"></button><small id="pJoinNote">🔊 attiva i suoni: alza il volume</small></form>
   <div id="pBig"><div id="pBigBg"></div><div id="pBigNum"></div></div><div id="pTurn" class="pfx"></div><div id="pCage" class="pfx"></div><div id="pFx" class="pfx"></div>
 
 <script>
@@ -375,6 +384,14 @@ let continueAll = false, ended = false, reshuffles = 0;
 let lastFx = null, fxSeq = 0, cardSeq = 0;
 let decision = null;   // risposta del concorrente collegato sulla frusta: null (attesa) | 'si' | 'no'   // esito dell'ultima carta e contatore carte, inviati ai telefoni
 const colorIdx = c => COLORS.indexOf(c);
+// nomi delle squadre: li scrivono i concorrenti dal telefono, il mazziere li ricorda anche nelle partite successive
+const NAME_MAX = 16;
+const cleanName = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+const esc = v => String(v).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');      // i nomi arrivano da altri telefoni: mai come HTML
+let names = COLORS.map(() => '');
+if (!PLAYER) try { const v = JSON.parse(localStorage.getItem('names')); if (Array.isArray(v)) names = COLORS.map((_, k) => cleanName(v[k])); } catch (e) {}
+const saveNames = () => { try { localStorage.setItem('names', JSON.stringify(names)); } catch (e) {} };
+const teamName = (k, list = names) => COLORS[k].name + (list && list[k] ? ` (${list[k]})` : '');
 const finished = k => order.includes(k);
 const gameOver = () => ended || order.length === COLORS.length;
 const choice = () => !gameOver() && order.length >= 3 && !continueAll;   // podio completo: continuare?
@@ -759,7 +776,7 @@ function renderHistory() {
     sw.style.color = color.fg;
     sw.style.borderColor = color.fg === '#fff' ? '#fff' : '#111';
     sw.textContent = order.includes(k) ? '\u{1F3C1}' : Math.min(pos[k], TRACK_CELLS);
-    name.append(sw, color.name);
+    name.append(sw, teamName(k));
     const place = order.indexOf(k);
     if (place >= 0) name.append(' ' + (['\u{1F947}', '\u{1F948}', '\u{1F949}'][place] || (place + 1) + '°'));
     const nums = document.createElement('div');
@@ -849,7 +866,7 @@ function renderStats() {
   const T = gameStats(), sum = f => T.reduce((a, t) => a + t[f], 0);
   const avg = (a, b) => b ? (a / b).toFixed(1).replace('.', ',') : '–';
   const tile = (v, l) => `<div class="stile"><b>${v}</b><span>${l}</span></div>`;
-  const name = t => `<th scope="row"><i style="background:${COLORS[t.k].bg}"></i>${COLORS[t.k].name}</th>`;
+  const name = t => `<th scope="row"><i style="background:${COLORS[t.k].bg}"></i>${esc(teamName(t.k))}</th>`;
   const table = (heads, rows) => `<div class="sscroll"><table><thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   const row = (t, cells) => `<tr${finished(t.k) ? ' class="out"' : ''}>${name(t)}${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
   const nums = [5, 4, 3, 2, 1], win = winChances(T);
@@ -874,8 +891,8 @@ function renderStats() {
         ...chance(t)]))) +
     (gameOver() ? '' : `<p class="snote">${last ? 'Resta un solo cavallo in gara: il suo posto è già deciso.' : goal + ': stima su ' + WIN_SIMS.toLocaleString('it-IT') + ' finali di gara simulati con posizioni, carte e fruste rimaste' + (place > 1 ? ' dei cavalli ancora in gara' : '') + ', supponendo che ogni squadra usi tutte le sue fruste prima del traguardo.'}</p>`) +
     '<h3>Andamento dei cavalli</h3>' +
-    table(['Cavallo', 'Casella', 'Carte uscite', 'Numero medio', 'Caselle per carta', 'Fruste giocate', 'Numero medio frustato', 'Ostacoli', 'Gabbie'],
-      T.map(t => row(t, [finished(t.k) ? order.indexOf(t.k) + 1 + '° posto' : pos[t.k], t.cards, avg(t.sum, t.cards), avg(t.moved, t.cards), t.whips, avg(t.whipSum, t.whips), t.hits, t.cages]))) +
+    table(['Cavallo', 'Casella', 'Carte uscite', 'Numero medio', 'Caselle per carta', 'Fruste giocate', 'Numero medio frustato', 'Ostacoli', 'Gabbia superata'],
+      T.map(t => row(t, [finished(t.k) ? order.indexOf(t.k) + 1 + '° posto' : pos[t.k], t.cards, avg(t.sum, t.cards), avg(t.moved, t.cards), t.whips, avg(t.whipSum, t.whips), t.hits, t.cages ? 'sì' : 'no']))) +
     '<h3>Carte ancora da uscire nel mazzo</h3>' +
     table(['Cavallo', ...nums.map(n => 'N. ' + n), 'Totale', 'Numero medio'],
       T.map(t => row(t, finished(t.k) ? [...nums, 0, 0].map(() => '–')
@@ -926,10 +943,10 @@ function renderMain() {
   bonusEl.textContent = parts.length ? parts.join(' · ') + (numberShown ? ` = ${curDet.move}` : '') : '';
 
   const left = deck.slice(index + 1).filter(d => !finished(colorIdx(d.color))).length;
-  let info = `${c.color.name} · carte rimaste: ${left}`;
+  let info = `${teamName(k)} · carte rimaste: ${left}`;
   if (notice && !numberShown) info += ' · mazzo rimescolato';
   if (numberShown && order[order.length - 1] === k && pos[k] > WIN_AFTER) {
-    info = `\u{1F3C1} ${c.color.name} taglia il traguardo: ${order.length}° posto!`;
+    info = `\u{1F3C1} ${teamName(k)} taglia il traguardo: ${order.length}° posto!`;
     if (gameOver() && order.length === COLORS.length) info += ' Gara conclusa.';
     else if (choice()) info += ' Podio completo: continuare fino all\'ultimo?';
   } else if (numberShown && gameOver()) info = 'Gara terminata.';
@@ -959,7 +976,7 @@ function updateButtons() {
   // con un concorrente collegato decide lui: il mazziere non può mettere o togliere la frusta
   if (active && !numberShown && playerOn(k)) {
     whipBtn.disabled = true;
-    whipBtn.textContent = waiting() ? `${deck[index].color.name} sta decidendo la frusta…` : whipNow ? 'Frusta giocata dal concorrente' : 'Nessuna frusta';
+    whipBtn.textContent = waiting() ? `${teamName(k)} sta decidendo la frusta…` : whipNow ? 'Frusta giocata dal concorrente' : 'Nessuna frusta';
   }
   // il pulsante prende il colore della carta in gioco
   const c = active ? deck[index] : null;
@@ -1291,7 +1308,7 @@ function buildState() {
   return {
     v: 1, pos: pos.slice(), whips: whips.slice(), order: order.slice(), reshuffles, over: gameOver(),
     started: index >= 0, cur: index >= 0 && index < deck.length ? colorIdx(deck[index].color) : -1,
-    numberShown, whipNow, fx: lastFx, cardSeq, decided: decision,
+    names: names.slice(), numberShown, whipNow, fx: lastFx, cardSeq, decided: decision,
     log: log.map(d => ({ k: d.k, n: d.n, whip: d.whip, cage: d.cage, hit: d.hit, deckNo: d.deckNo, move: d.move }))
   };
 }
@@ -1332,6 +1349,7 @@ function renderRoom() {
     const n = [...conns].filter(x => x.open && x.k === k).length;
     d.querySelector('.qr').innerHTML = qrSvg(url);
     d.querySelector('input').value = url;
+    d.querySelector('h3').textContent = c.name.toUpperCase() + (names[k] ? ' · ' + names[k] : '');
     d.querySelector('.st').textContent = n ? `● collegato${n > 1 ? ' (' + n + ')' : ''}` : '○ in attesa';
   });
   const tot = [...conns].filter(x => x.open && x.k >= 0).length;
@@ -1340,6 +1358,12 @@ function renderRoom() {
 async function keepAwake() { try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (roomCode && document.visibilityState === 'visible') keepAwake(); });
 
+function setName(k, v) {
+  const n = cleanName(v);
+  // chi passa a un altro colore si porta dietro il nome: lo si toglie da quello lasciato libero
+  if (n) names.forEach((x, j) => { if (j !== k && x.toLowerCase() === n.toLowerCase() && !playerOn(j)) names[j] = ''; });
+  names[k] = n; saveNames();
+}
 // auto = riapertura automatica al caricamento della pagina: nessuna finestra e nessun avviso
 async function createRoom(auto) {
   const reuse = savedRoom ? savedRoom.code : null;
@@ -1364,7 +1388,13 @@ async function createRoom(auto) {
       c.on('open', () => { conns.add(c); c.send(buildState()); renderRoom(); });
       c.on('data', m => {
         if (!m) return;
-        if (m.t === 'hello') { c.k = m.k; renderRoom(); render(); }
+        if (m.t === 'hello') {
+          if (!COLORS[m.k]) return;
+          c.k = m.k;
+          if (cleanName(m.name)) setName(c.k, m.name);      // senza nome resta quello già noto
+          renderRoom(); render();
+        }
+        else if (m.t === 'name' && c.k >= 0) { setName(c.k, m.name); renderRoom(); render(); }
         else if (m.t === 'decide' && c.k >= 0 && index >= 0 && index < deck.length && !numberShown && !gameOver()
           && colorIdx(deck[index].color) === c.k) {   // il concorrente decide la frusta dal suo telefono
           const on = !!m.on;
@@ -1407,6 +1437,7 @@ function closeRoom() {
 roomBtn.addEventListener('click', () => { if (roomCode) { renderRoom(); roomDlg.classList.add('open'); } else createRoom(false); });
 document.getElementById('roomNew').addEventListener('click', () => {
   if (!confirm('Cambiare squadre? I telefoni collegati si scollegano e tutti dovranno scansionare i nuovi QR.')) return;
+  names = COLORS.map(() => ''); saveNames();
   closeRoom(); savedRoom = null; createRoom(false);
 });
 // se la pagina si chiude o si ricarica, libera subito il codice così i telefoni si ricollegano in fretta
@@ -1424,9 +1455,15 @@ function startPlayer() {
   document.title = 'Corsa Cavalli · ' + C.name;
   let S = null, status = 'off', unlocked = false, seenFx = 0, seenCard = -1;
   const swatch = (c, txt, me) => `<span class="swatch${me ? ' me' : ''}" style="background:${c.bg};color:${c.fg};border-color:${c.fg === '#fff' ? '#fff' : '#111'}">${txt}</span>`;
+  // il nome si ricorda sul telefono; si rimanda da solo soltanto nella stessa stanza e per lo stesso colore
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('myName')); } catch (e) {}
+  const room = Q.get('stanza');
+  let mine0 = saved && saved.room === room && saved.k === K ? cleanName(saved.name) : null;       // null = mai scelto qui
+  const myName = () => mine0 !== null ? mine0 : S && S.names ? S.names[K] : '';
   function draw() {
     const stTxt = status === 'ok' ? 'collegato' : 'non collegato…';
-    let h = `<div class="phead" style="background:${C.bg};color:${C.fg};border-color:${brd}"><b>${C.name.toUpperCase()}</b><span><button id="pSnd">${!unlocked ? '\u{1F507} tocca per i suoni' : soundToggle.checked ? '\u{1F50A} suoni' : '\u{1F507} suoni off'}</button><span class="conn ${status}">${stTxt}</span></span></div>`;
+    let h = `<div class="phead" style="background:${C.bg};color:${C.fg};border-color:${brd}"><b>${C.name.toUpperCase()}${myName() ? `<span class="pn">${esc(myName())}</span>` : ''}</b><span><button id="pEdit">✏️ nome</button><button id="pSnd">${!unlocked ? '\u{1F507} tocca per i suoni' : soundToggle.checked ? '\u{1F50A} suoni' : '\u{1F507} suoni off'}</button><span class="conn ${status}">${stTxt}</span></span></div>`;
     if (!S) { root.innerHTML = h + '<div class="pbox status">In attesa del mazziere…</div>'; return; }
     const mine = S.log.filter(d => d.k === K), place = S.order.indexOf(K), cell = Math.min(S.pos[K], 50);
     // classifica: prima chi è arrivato, poi per casella
@@ -1446,7 +1483,7 @@ function startPlayer() {
     else if (S.cur === K && mine.length) { const d = mine[mine.length - 1]; msg = `<span id="pChip" style="background:${C.bg};color:${C.fg};border-color:${brd}">${d.n}</span>Hai fatto ${d.n}${d.whip ? '×2' : ''}${d.cage ? ' + gabbia ' + d.n : ''}${d.hit ? ' · ostacolo −1' : ''} → ${d.move >= 0 ? '+' : ''}${d.move} caselle`; me = true; }
     else if (S.cur >= 0) {
       const d = S.numberShown ? S.log[S.log.length - 1] : null;      // ultima carta rivelata
-      msg = d && d.k === S.cur ? `${COLORS[S.cur].name}: è uscito ${d.n}${d.whip ? ' (frustato ×2)' : ''}` : `Esce il ${COLORS[S.cur].name}`;
+      msg = d && d.k === S.cur ? `${esc(teamName(S.cur, S.names))}: è uscito ${d.n}${d.whip ? ' (frustato ×2)' : ''}` : `Esce il ${esc(teamName(S.cur, S.names))}`;
     }
     const noW = S.whips[K] <= 0 && S.decided !== 'si';
     const wbtn = turn ? `<div class="dec"><button id="pYes" class="${S.decided === 'si' ? 'on' : ''}"${noW ? ' disabled' : ''}>\u26A1 SÌ, frusto${S.decided === 'si' ? '' : ' (' + S.whips[K] + ')'}</button>` +
@@ -1525,6 +1562,7 @@ function startPlayer() {
   root.addEventListener('click', e => {
     if (conn && conn.open && S && e.target.closest('#pYes')) conn.send({ t: 'decide', on: true });
     if (conn && conn.open && S && e.target.closest('#pNo')) conn.send({ t: 'decide', on: false });
+    if (e.target.closest('#pEdit')) openJoin(true);
     if (e.target.closest('#pSnd')) {
       soundToggle.checked = !soundToggle.checked;
       try { localStorage.setItem('soundOn', soundToggle.checked ? '1' : '0'); } catch (x) {}
@@ -1534,13 +1572,34 @@ function startPlayer() {
   });
   const join = document.getElementById('pJoin');
   join.style.background = C.bg; join.style.color = C.fg;
-  join.innerHTML = `<b>${C.name.toUpperCase()}</b><span class="go">Tocca per entrare in gara</span><small>\u{1F50A} attiva i suoni: alza il volume</small>`;
-  join.classList.add('on');
-  join.addEventListener('click', () => {
-    join.classList.remove('on');
-    unlocked = true; soundToggle.checked = true;
-    try { localStorage.setItem('soundOn', '1'); } catch (e) {}
+  const nameIn = document.getElementById('pName');
+  let editing = false, touched = false;
+  nameIn.addEventListener('input', () => { touched = true; });
+  function openJoin(edit) {
+    editing = edit; touched = false;
+    document.getElementById('pJoinColor').textContent = C.name.toUpperCase();
+    document.getElementById('pGo').textContent = edit ? 'Salva il nome' : 'Tocca per entrare in gara';
+    document.getElementById('pJoinNote').hidden = edit;
+    nameIn.value = myName() || (!edit && saved ? cleanName(saved.name) : '');
+    join.classList.add('on');
+    if (edit) nameIn.focus();
+  }
+  openJoin(false);
+  join.addEventListener('submit', e => {
+    e.preventDefault();
+    nameIn.blur(); join.classList.remove('on');
+    const n = cleanName(nameIn.value);
+    if (n !== myName()) {
+      mine0 = n; saved = { room, k: K, name: n };
+      try { localStorage.setItem('myName', JSON.stringify(saved)); } catch (x) {}
+      if (conn && conn.open) conn.send({ t: 'name', name: n });       // se non è collegato parte con 'hello'
+    }
+    if (!editing) {
+      unlocked = true; soundToggle.checked = true;
+      try { localStorage.setItem('soundOn', '1'); } catch (x) {}
+    }
     draw();
+    if (editing) return;
     if (S && myTurn(S)) turnAlert(); else beep();      // il bip conferma che i suoni funzionano
   });
   document.addEventListener('click', () => { if (unlocked) audio(); });      // riattiva l'audio dopo una chiamata o il blocco schermo
@@ -1556,12 +1615,13 @@ function startPlayer() {
     if (old) { try { old.close(); } catch (e) {} }
     if (!c) { retry(); return; }
     timer = setTimeout(() => { if (c === conn && !c.open) retry(); }, 10000);       // tentativo rimasto appeso
-    c.on('open', () => { if (c !== conn) return; clearTimeout(timer); status = 'ok'; fresh = true; c.send({ t: 'hello', k: K }); draw(); });
+    c.on('open', () => { if (c !== conn) return; clearTimeout(timer); status = 'ok'; fresh = true; c.send({ t: 'hello', k: K, name: mine0 || '' }); draw(); });
     c.on('data', st => {
       if (c !== conn) return;
       const first = fresh;            // primo stato dopo ogni collegamento: il mazziere può aver ricominciato da capo
       fresh = false;
       S = st;
+      if (first && !touched && !editing && !nameIn.value && myName()) nameIn.value = myName();     // nome già noto al mazziere
       draw();             // prima lo stato: il numero gigante deve sapere dove rimpicciolirsi
       if (first) { stopBig(); seenFx = st.fx ? st.fx.id : 0; seenCard = st.cardSeq; if (myTurn(st)) turnAlert(); }
       else {
