@@ -122,7 +122,7 @@
   }
   #track { flex: 1 0 100%; max-width: 1100px; margin: 0 auto; background: #3f9444; border: 4px solid #2a6b2e; border-radius: 18px; padding: 8px; }
   #trackSvg { width: 100%; height: auto; display: block; }
-  #trackSvg .tok { transition: transform .7s ease-in-out; }
+  #trackSvg .tok { transition: transform var(--mv, .7s) ease-in-out; }
   #sideOpt { display: none; font-size: .95rem; opacity: .85; cursor: pointer; align-items: center; gap: 8px; }
   #sideOpt input { width: 20px; height: 20px; }
   /* schermi grandi: carte | punteggio | percorso affiancati in orizzontale */
@@ -160,7 +160,7 @@
   .mode3d #polyG { filter: url(#sandNoise); }
   .mode3d #polyG polygon.cell { fill: #dcc38c; stroke: #bfa46a; stroke-width: .8; }
   .mode3d #polyG polygon.cell.alt { fill: #e6d0a0; }
-  .horse { position: absolute; transform: translate(-50%, -90%); transition: left .7s ease-in-out, top .7s ease-in-out, width .7s ease-in-out; }
+  .horse { position: absolute; transform: translate(-50%, -90%); transition: left var(--mv, .7s) ease-in-out, top var(--mv, .7s) ease-in-out, width var(--mv, .7s) ease-in-out; }
   .horse svg { width: 100%; height: auto; display: block; }
   #soundOpt { font-size: .95rem; opacity: .85; cursor: pointer; display: flex; align-items: center; gap: 8px; }
   #soundOpt input { width: 20px; height: 20px; }
@@ -176,6 +176,24 @@
   #viewTabs input { width: 18px; height: 18px; }
   body.hide-carte #game, body.hide-punteggio #history, body.hide-percorso #track { display: none !important; }
   #hint { font-size: .9rem; opacity: .6; }
+  /* ---------- Rivedi partita ---------- */
+  #replayBar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: #15291f; border-top: 2px solid #f2c14e; box-shadow: 0 -6px 20px rgba(0,0,0,.4); }
+  body.replay #replayBar { display: block; }
+  body.replay { padding-bottom: 210px; }
+  body.replay .controls, body.replay #hint, body.replay #shuffle { display: none; }
+  #replayBar > * { max-width: 760px; margin: 0 auto; }
+  #rpText { min-height: 2.6em; line-height: 1.3; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; }
+  #rpSlider { display: block; width: 100%; height: 28px; accent-color: #f2c14e; cursor: pointer; }
+  .rpbtns { display: flex; gap: 8px; justify-content: center; margin-top: 6px !important; }
+  .rpbtns button, .rpbtns select { min-height: 46px; padding: 4px 6px; font-size: 1rem; flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .rpbtns #rpPlay { flex-grow: 1.6; }
+  @media (max-width: 600px) {
+    .rpbtns { gap: 5px; }
+    .rpbtns button, .rpbtns select { font-size: .9rem; padding: 4px 2px; }
+    .rpbtns select { appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; }
+  }
+  .rpbtns select, .rpbtns #rpExit { background: #3c5f4b; color: #fff; border: 0; border-radius: 10px; font-weight: 700; }
   /* ---------- Statistiche (mazziere) ---------- */
   body.hide-statistiche #stats { display: none; }
   #stats { flex: 1 0 100%; max-width: 1100px; min-width: 0; margin: 0 auto; background: rgba(0,0,0,.25); border-radius: 14px; padding: 16px; }
@@ -318,6 +336,7 @@
     <button id="next"></button>
     <button id="whip" class="whip-btn">Gioca frusta</button>
     <button id="endRace" class="end-btn" hidden>Termina gara</button>
+    <button id="replayBtn" hidden>🎬 Rivedi partita</button>
     <button id="reveal">Rivela numero</button>
   </div>
   <div id="hint">Prima il colore (puoi giocare la frusta), poi il numero</div>
@@ -330,6 +349,20 @@
   <div id="history"></div>
   <section id="stats"></section>
   <button id="shuffle">Nuova partita</button>
+
+  <div id="replayBar">
+    <div id="rpText" aria-live="polite"></div>
+    <input id="rpSlider" type="range" min="0" step="1" value="0" aria-label="Passo della partita">
+    <div class="rpbtns">
+      <button id="rpFirst" title="Inizio" aria-label="Vai all'inizio">⏮&#xFE0E;</button>
+      <button id="rpPrev" title="Passo indietro" aria-label="Passo indietro">−1</button>
+      <button id="rpPlay"></button>
+      <button id="rpNext" title="Passo avanti" aria-label="Passo avanti">+1</button>
+      <button id="rpLast" title="Fine" aria-label="Vai alla fine">⏭&#xFE0E;</button>
+      <select id="rpSpeed" aria-label="Velocità"><option value="3000">0,5×</option><option value="1500" selected>1×</option><option value="750">2×</option><option value="500">3×</option><option value="300">5×</option></select>
+      <button id="rpExit">Esci</button>
+    </div>
+  </div>
 
   <div id="roomDlg"><div class="box">
     <div class="top"><h2>📱 Stanza <span id="roomCode"></span></h2><button class="roomBack">Torna al gioco</button></div>
@@ -391,6 +424,8 @@ const WHIPS_PER_TEAM = 7;
 let deck, index, numberShown, whipNow, curDet, notice;
 let pos = [], log = [], order = [], whips = [];
 let continueAll = false, ended = false, reshuffles = 0;
+let replay = null;     // «Rivedi partita»: { i: passo mostrato, timer } oppure null
+let winSeen = [];      // probabilità mostrate dopo ogni carta: la revisione ripropone le stesse
 let lastFx = null, fxSeq = 0, cardSeq = 0;
 let decision = null;   // risposta del concorrente collegato sulla frusta: null (attesa) | 'si' | 'no'   // esito dell'ultima carta e contatore carte, inviati ai telefoni
 const colorIdx = c => COLORS.indexOf(c);
@@ -412,12 +447,18 @@ const OBSTACLES = new Set([9, 22, 25, 41]);
 const CAGE_FROM = 22, CAGE_TO = 25;            // la «gabbia»: superare 22 e 25 con una sola carta dà un bonus
 const WIN_AFTER = 50;                           // vince chi supera il 50 per primo
 let centerEl, cagePoly;
-const podNames = [], PODIUM_SPOTS = [];   // caselle ostacolo: il cavallo non ci può entrare
+const podNames = [], placeNums = [], PODIUM_SPOTS = [];   // caselle ostacolo: il cavallo non ci può entrare
 const SVGNS = 'http://www.w3.org/2000/svg';
-const TL = 380, TR = 206, TW_RING = 90;                    // rettilinei, raggio della linea centrale, larghezza anello
-const TW = TL + 2 * TR + TW_RING + 8, TH = 2 * TR + TW_RING + 8;
-const TCX = TW / 2, TCY = TH / 2;
-const TP = 2 * TL + 2 * Math.PI * TR;                      // perimetro linea centrale
+const TR = 206, TW_RING = 90, TSTR = 380;                  // raggio della linea centrale, larghezza anello, rettilinei totali
+// i rettilinei si dividono tra orizzontali (TL) e verticali (TV): la somma è fissa, quindi le caselle restano uguali
+let TL, TV, TW, TH, TCX, TCY;
+function setShape(v) {
+  TV = v; TL = TSTR - v;
+  TW = TL + 2 * TR + TW_RING + 8; TH = TV + 2 * TR + TW_RING + 8;
+  TCX = TW / 2; TCY = TH / 2;
+}
+setShape(0);
+const TP = 2 * TSTR + 2 * Math.PI * TR;                     // perimetro linea centrale
 const SW = 84;                                             // larghezza della casella del via (più larga delle altre)
 const TD = (TP - SW) / TRACK_CELLS;                        // larghezza delle caselle 1..50
 // confini degli slot lungo la linea centrale: slot 0 (VIA) centrato sul punto di partenza
@@ -426,13 +467,17 @@ const bound = i => i <= 0 ? -SW / 2 : SW / 2 + (i - 1) * TD;
 // posizione sulla linea centrale (ascissa curvilinea s) + normale verso l'esterno
 function trackFrame(sIn) {
   let s = ((sIn % TP) + TP) % TP, x, y, nx, ny;
-  if (s < TL / 2) { x = TCX + s; y = TCY + TR; nx = 0; ny = 1; }
-  else if ((s -= TL / 2) < Math.PI * TR) {
-    const t = s / TR; x = TCX + TL / 2 + TR * Math.sin(t); y = TCY + TR * Math.cos(t); nx = Math.sin(t); ny = Math.cos(t);
-  } else if ((s -= Math.PI * TR) < TL) { x = TCX + TL / 2 - s; y = TCY - TR; nx = 0; ny = -1; }
-  else if ((s -= TL) < Math.PI * TR) {
-    const t = s / TR; x = TCX - TL / 2 - TR * Math.sin(t); y = TCY - TR * Math.cos(t); nx = -Math.sin(t); ny = -Math.cos(t);
-  } else { s -= Math.PI * TR; x = TCX - TL / 2 + s; y = TCY + TR; nx = 0; ny = 1; }
+  const Q4 = Math.PI * TR / 2, hx = TL / 2, hy = TV / 2;
+  const arc = (cx, cy, a) => { nx = Math.sin(a); ny = Math.cos(a); x = cx + TR * nx; y = cy + TR * ny; };
+  if (s < hx) { x = TCX + s; y = TCY + hy + TR; nx = 0; ny = 1; }
+  else if ((s -= hx) < Q4) arc(TCX + hx, TCY + hy, s / TR);
+  else if ((s -= Q4) < TV) { x = TCX + hx + TR; y = TCY + hy - s; nx = 1; ny = 0; }
+  else if ((s -= TV) < Q4) arc(TCX + hx, TCY - hy, Math.PI / 2 + s / TR);
+  else if ((s -= Q4) < TL) { x = TCX + hx - s; y = TCY - hy - TR; nx = 0; ny = -1; }
+  else if ((s -= TL) < Q4) arc(TCX - hx, TCY - hy, Math.PI + s / TR);
+  else if ((s -= Q4) < TV) { x = TCX - hx - TR; y = TCY - hy + s; nx = -1; ny = 0; }
+  else if ((s -= TV) < Q4) arc(TCX - hx, TCY + hy, Math.PI * 1.5 + s / TR);
+  else { s -= Q4; x = TCX - hx + s; y = TCY + hy + TR; nx = 0; ny = 1; }
   return { x: 2 * TCX - x, y, nx: -nx, ny };               // specchio orizzontale: senso orario
 }
 
@@ -478,6 +523,9 @@ const jumpFrames = [];   // ostacoli: posizione per la vista 3D
 function buildTrack() {
   const svg = document.getElementById('trackSvg');
   const mk = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  svg.textContent = '';                                    // si può ricostruire con un'altra forma
+  svg.setAttribute('viewBox', `0 0 ${TW} ${TH}`);
+  tokens.length = jumpFrames.length = podNames.length = 0;
   svg.insertAdjacentHTML('afterbegin', `<defs>
     <pattern id="grassPat" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#2f8a38"/><rect width="30" height="60" fill="#37984a"/></pattern>
     <filter id="grassNoise" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="2" seed="7" result="n"/>
@@ -488,12 +536,12 @@ function buildTrack() {
       <feComposite in="t" in2="SourceGraphic" operator="in" result="t2"/><feBlend in="t2" in2="SourceGraphic" mode="multiply"/></filter>
   </defs>`);
   const inR = TR - TW_RING / 2;
-  svg.appendChild(mk('rect', { id: 'infield', x: TCX - TL / 2 - inR, y: TCY - inR, width: TL + 2 * inR, height: 2 * inR, rx: inR,
+  svg.appendChild(mk('rect', { id: 'infield', x: TCX - TL / 2 - inR, y: TCY - TV / 2 - inR, width: TL + 2 * inR, height: TV + 2 * inR, rx: inR,
     fill: '#2f7a34', stroke: '#fff', 'stroke-width': 3 }));
-  const c = mk('text', { x: TCX, y: TCY - 62, 'text-anchor': 'middle', fill: '#fff', opacity: .3, 'font-size': 40, 'font-weight': 800, 'letter-spacing': 6 });
+  const c = mk('text', { x: TCX, y: TCY - 62, 'text-anchor': 'middle', fill: '#fff', opacity: .3, 'font-size': Math.min(40, (TL + 2 * inR) / 11), 'font-weight': 800, 'letter-spacing': 6 });
   c.textContent = 'IPPODROMO';
   centerEl = c;
-  // podio al centro dell'ippodromo: 1° al centro, 2° a sinistra, 3° a destra; dal 4° in poi a terra a destra
+  // podio al centro dell'ippodromo: 1° al centro, 2° a sinistra, 3° a destra; dal 4° in poi a terra a destra (o sotto)
   const y0 = TCY + 100;
   [[0, TCX, 78, '#f2c14e'], [1, TCX - 76, 56, '#cfd4da'], [2, TCX + 76, 38, '#cd7f32']].forEach(([p, cx, h, col]) => {
     svg.appendChild(mk('rect', { x: cx - 35, y: y0 - h, width: 70, height: h, rx: 4, fill: col, stroke: '#333', 'stroke-width': 1.5 }));
@@ -504,11 +552,18 @@ function buildTrack() {
     podNames.push(nm);
     PODIUM_SPOTS[p] = [cx, y0 - h - 15];
   });
-  for (let p = 3; p < 6; p++) PODIUM_SPOTS[p] = [TCX + 150 + (p - 3) * 46, y0 - 15];
+  for (let p = 3; p < 6; p++) PODIUM_SPOTS[p] = TV < 60 ? [TCX + 150 + (p - 3) * 46, y0 - 15]
+    : [TCX + (p - 4) * 50, y0 + 55];                        // percorso alto: 4°-6° sotto il podio
+  for (let p = 3; p < 6; p++) {                             // numerino del piazzamento sotto il cavallo, visibile solo quando arriva
+    const [px, py] = PODIUM_SPOTS[p];
+    const t = mk('text', { x: px, y: py + 29, 'text-anchor': 'middle', 'font-size': 21, 'font-weight': 800, fill: '#fff' });
+    svg.appendChild(t);
+    placeNums[p] = t;
+  }
   svg.appendChild(c);
   const STEPS = 8, hw = TW_RING / 2, jumps = [];
   const oR = TR + hw;                                       // staccionata esterna (visibile solo in 3D)
-  svg.appendChild(mk('rect', { class: 'rail3d', x: TCX - TL / 2 - oR, y: TCY - oR, width: TL + 2 * oR, height: 2 * oR, rx: oR,
+  svg.appendChild(mk('rect', { class: 'rail3d', x: TCX - TL / 2 - oR, y: TCY - TV / 2 - oR, width: TL + 2 * oR, height: TV + 2 * oR, rx: oR,
     fill: 'none', stroke: '#fff', 'stroke-width': 4 }));
   const polyG = mk('g', { id: 'polyG' });
   svg.appendChild(polyG);
@@ -560,7 +615,8 @@ function buildTrack() {
   });
 }
 
-function renderTrack() {
+function renderTrack() { if (replay) withStep(drawTrack); else drawTrack(); }
+function drawTrack() {
   tokens.forEach((g, k) => {
     const place = order.indexOf(k);
     let x, y, dir = 1;
@@ -580,6 +636,7 @@ function renderTrack() {
     g.style.transform = `translate(${x}px, ${y}px)`;
     place3d(k, x, y, dir);
   });
+  placeNums.forEach((t, p) => { t.textContent = order[p] !== undefined ? p + 1 + '°' : ''; });
   podNames.forEach((t, p) => { t.textContent = order[p] !== undefined ? COLORS[order[p]].name.toUpperCase() : ''; });
 }
 
@@ -737,6 +794,25 @@ function place3d(k, x, y, dir) {
   el.style.zIndex = Math.round(p.y);
   el.firstChild.style.transform = dir < 0 ? 'scaleX(-1)' : '';
 }
+// su PC il percorso si allunga in verticale finché è alto almeno quanto la carta
+function stageHeight(v, W) {
+  const w = TSTR - v + 2 * TR + TW_RING + 8, h = v + 2 * TR + TW_RING + 8;
+  if (!mode3d) return W * h / w;
+  const a = A3 * Math.PI / 180, H = W * .88 * h / w / 2;
+  const pr = q => q * Math.cos(a) * P3 / (P3 - q * Math.sin(a));
+  return pr(H) - pr(-H) + 10;
+}
+function fitTrack() {
+  const W = stageEl.clientWidth;
+  if (!W) return;
+  let v = 0;
+  if (window.matchMedia('(min-width: 601px)').matches)      // sul telefono resta l'ovale basso
+    while (v < TSTR && stageHeight(v, W) < cardEl.offsetHeight) v += 10;
+  if (v === TV) return;
+  setShape(v);
+  buildTrack();
+  if (mode3d) layout3d(); else renderTrack();
+}
 function layout3d() {
   if (!mode3d) return;
   const W = stageEl.clientWidth;
@@ -755,13 +831,17 @@ function layout3d() {
 function set3d(on) {
   mode3d = on;
   trackEl.classList.toggle('mode3d', on);
+  fitTrack();
   if (on) layout3d();
   else { stageEl.style.height = ''; groundEl.style.cssText = ''; g3 = null; drawJumps3d(); }
   try { localStorage.setItem('view3d', on ? '1' : '0'); } catch (e) {}
 }
 view3dToggle.addEventListener('change', () => set3d(view3dToggle.checked));
-if (window.ResizeObserver) new ResizeObserver(() => { if (mode3d && stageEl.clientWidth !== lastW3) layout3d(); }).observe(trackEl);
-window.addEventListener('resize', () => { if (mode3d) layout3d(); });
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => { fitTrack(); if (mode3d && stageEl.clientWidth !== lastW3) layout3d(); });
+  ro.observe(trackEl); ro.observe(cardEl);
+}
+window.addEventListener('resize', () => { fitTrack(); if (mode3d) layout3d(); });
 
 buildTrack();
 try { if (localStorage.getItem('view3d') === '1') { view3dToggle.checked = true; set3d(true); } } catch (e) {}
@@ -836,6 +916,7 @@ let winCache = { key: '', p: null };
 function winChances(teams) {
   const racing = COLORS.map((_, k) => !finished(k)), nRacing = racing.filter(Boolean).length;
   if (nRacing <= 1) return racing.map(Number);        // ne resta uno solo (o nessuno): posto già deciso
+  if (numberShown && winSeen[log.length]) return winSeen[log.length];
   const hidden = index >= 0 && index < deck.length && !numberShown ? colorIdx(deck[index].color) : -1;
   const key = [cardSeq, log.length, hidden, whipNow, decision].join();
   if (winCache.key === key) return winCache.p;
@@ -869,6 +950,7 @@ function winChances(teams) {
     }
   }
   winCache = { key, p: wins.map(w => w / WIN_SIMS) };
+  if (numberShown) winSeen[log.length] = winCache.p;
   return winCache.p;
 }
 function renderStats() {
@@ -910,6 +992,8 @@ function renderStats() {
 }
 
 function newGame() {
+  stopReplay();
+  winSeen = [];
   order = [];
   deck = shuffle(buildDeck());
   index = -1;           // nessuna carta pescata
@@ -925,13 +1009,18 @@ function newGame() {
 
 function render() { renderMain(); broadcast(); }
 function renderMain() {
+  if (replay) { withStep(drawMain); drawReplayBar(); } else drawMain();
+}
+function drawMain() {
   renderHistory();
   renderStats();
   renderTrack();
   cardEl.classList.remove('end');
   const canEnd = numberShown && choice();
   document.getElementById('endRace').hidden = !canEnd;
-  whipBtn.hidden = canEnd;            // «Termina gara» prende il posto della frusta (qui inutilizzabile): il pannello non si allunga
+  const canReplay = gameOver() && log.length > 0;
+  document.getElementById('replayBtn').hidden = !canReplay;
+  whipBtn.hidden = canEnd || canReplay;            // «Termina gara» e «Rivedi partita» prendono il posto della frusta (qui inutilizzabile): il pannello non si allunga
   if (index < 0) {
     cardEl.className = 'back';
     labelEl.textContent = numEl.textContent = bonusEl.textContent = '';
@@ -954,7 +1043,7 @@ function renderMain() {
   if (numberShown && curDet && curDet.hit) parts.push('OSTACOLO −1');
   bonusEl.textContent = parts.length ? parts.join(' · ') + (numberShown ? ` = ${curDet.move}` : '') : '';
 
-  const left = deck.slice(index + 1).filter(d => !finished(colorIdx(d.color))).length;
+  const left = replay ? gameStats().reduce((a, t) => a + t.tot, 0) : deck.slice(index + 1).filter(d => !finished(colorIdx(d.color))).length;
   let info = `${teamName(k)} · carte rimaste: ${left}`;
   if (notice && !numberShown) info += ' · mazzo rimescolato';
   if (numberShown && order[order.length - 1] === k && pos[k] > WIN_AFTER) {
@@ -967,6 +1056,85 @@ function renderMain() {
   nextBtn.textContent = gameOver() ? 'Nuova partita' : choice() ? 'Continua fino all\'ultimo' : 'Prossima carta';
   updateButtons();
 }
+
+// ---------- Rivedi partita: un passo per ogni carta uscita ----------
+// Esegue fn con lo stato di gioco com'era dopo replay.i carte, poi rimette quello vero (i telefoni ricevono sempre quello vero).
+function withStep(fn) {
+  const live = { deck, index, numberShown, whipNow, curDet, notice, pos, log, order, whips, continueAll, ended, reshuffles };
+  const i = replay.i, d = i ? live.log[i - 1] : null;
+  try {
+    log = live.log.slice(0, i);
+    pos = COLORS.map(() => 0); whips = COLORS.map(() => WHIPS_PER_TEAM); order = [];
+    for (const m of log) {
+      pos[m.k] = m.from + m.move;
+      if (m.whip) whips[m.k]--;
+      if (pos[m.k] > WIN_AFTER) order.push(m.k);
+    }
+    reshuffles = d ? d.deckNo : 0;
+    deck = d ? [{ color: COLORS[d.k], number: d.n }] : buildDeck();
+    index = d ? 0 : -1;
+    numberShown = true; notice = false; curDet = d; whipNow = !!d && d.whip;
+    continueAll = true; ended = live.ended && i === live.log.length;
+    fn();
+  } finally {
+    ({ deck, index, numberShown, whipNow, curDet, notice, pos, log, order, whips, continueAll, ended, reshuffles } = live);
+  }
+}
+const rpEl = id => document.getElementById(id);
+function drawReplayBar() {
+  const i = replay.i, tot = log.length, d = i ? log[i - 1] : null;
+  let t = 'Partenza: tutti i cavalli al via';
+  if (d) {
+    const to = d.from + d.move, place = log.slice(0, i).filter(m => m.from + m.move > WIN_AFTER).length;
+    t = `${teamName(d.k)}: ${d.n}${d.whip ? ' ×2 (frusta)' : ''}${d.cage ? ` +${d.n} (gabbia superata)` : ''}${d.hit ? ' −1 (ostacolo)' : ''} · ` +
+      (d.move === 0 ? `resta a ${to}` : `${d.from ? 'da ' + d.from : 'dal via'} ${to > WIN_AFTER ? `al traguardo, ${place}° posto \u{1F3C1}` : 'a ' + to}`);
+    if (d.deckNo > (i > 1 ? log[i - 2].deckNo : 0)) t += ' · mazzo rimescolato';
+  }
+  rpEl('rpText').textContent = `Passo ${i} di ${tot} · ${t}`;
+  rpEl('rpSlider').max = tot; rpEl('rpSlider').value = i;
+  rpEl('rpFirst').disabled = rpEl('rpPrev').disabled = i === 0;
+  rpEl('rpLast').disabled = rpEl('rpNext').disabled = i === tot;
+  rpEl('rpPlay').textContent = replay.timer ? 'Pausa' : i === tot ? 'Da capo' : 'Avvia';
+}
+function pauseReplay() { if (replay) { clearTimeout(replay.timer); replay.timer = null; document.body.style.removeProperty('--mv'); } }
+function goReplay(i) {               // spostamento a mano: ferma l'avanzamento automatico
+  if (!replay) return;
+  pauseReplay();
+  replay.i = Math.max(0, Math.min(log.length, i));
+  renderMain();
+}
+function tickReplay() {
+  document.body.style.setProperty('--mv', Math.min(700, rpEl('rpSpeed').value * .85) + 'ms');     // alle velocità alte i cavalli devono arrivare prima del passo dopo
+  replay.timer = setTimeout(() => {
+    replay.i++;
+    if (replay.i < log.length) tickReplay(); else replay.timer = null;
+    renderMain();
+  }, +rpEl('rpSpeed').value);
+}
+function startReplay() {
+  if (replay || !gameOver() || !log.length) return;
+  replay = { i: 0, timer: null };
+  document.body.classList.add('replay');
+  renderMain();
+}
+function stopReplay() {
+  pauseReplay();
+  replay = null;
+  document.body.classList.remove('replay');
+}
+rpEl('replayBtn').addEventListener('click', startReplay);
+rpEl('rpFirst').addEventListener('click', () => goReplay(0));
+rpEl('rpPrev').addEventListener('click', () => goReplay(replay.i - 1));
+rpEl('rpNext').addEventListener('click', () => goReplay(replay.i + 1));
+rpEl('rpLast').addEventListener('click', () => goReplay(log.length));
+rpEl('rpSlider').addEventListener('input', e => goReplay(+e.target.value));
+rpEl('rpPlay').addEventListener('click', () => {
+  if (replay.timer) pauseReplay();
+  else { if (replay.i === log.length) replay.i = 0; tickReplay(); }
+  renderMain();
+});
+rpEl('rpSpeed').addEventListener('change', () => { if (replay && replay.timer) { pauseReplay(); tickReplay(); } });
+rpEl('rpExit').addEventListener('click', () => { stopReplay(); renderMain(); });
 
 // c'è un telefono collegato per questo colore?
 function playerOn(k) { for (const c of conns) if (c.open && c.k === k) return true; return false; }
@@ -1201,6 +1369,7 @@ const MEHS = ['Non male!', 'Discreto!', 'Può andare!', 'Si poteva fare di più.
       l.classList.toggle('on', on);
       document.body.classList.toggle('hide-' + v, !on);
     });
+    fitTrack();
     try { localStorage.setItem('views', JSON.stringify(st)); } catch (e) {}
   };
   labels.forEach(l => l.querySelector('input').addEventListener('change', e => {
@@ -1281,7 +1450,7 @@ function drawNext() {
 }
 
 function nextCard() {
-  if (!numberShown) return;
+  if (!numberShown || replay) return;
   if (gameOver()) { newGame(); return; }
   if (choice()) continueAll = true;   // si continua fino all'ultimo cavallo
   drawNext();
@@ -1304,6 +1473,111 @@ const loadScript = src => new Promise((ok, ko) => {
   document.head.appendChild(el);
 });
 const peerId = code => 'ccc-' + code;
+
+// --- via di riserva ---
+// Se telefono e mazziere non riescono a parlarsi direttamente (rete dati, Wi-Fi che isola i dispositivi…) i messaggi passano
+// da un server MQTT pubblico, cifrati con una chiave ricavata dal codice della stanza.
+const MQTT_SRC = 'https://unpkg.com/mqtt@5.18.1/dist/mqtt.min.js';
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const PING_MS = 8000, SILENCE_MS = 25000;
+const relayOk = () => !!(window.crypto && crypto.subtle && window.WebSocket);
+const loadMqtt = () => window.mqtt ? Promise.resolve() : loadScript(MQTT_SRC);
+async function relayCipher(code) {
+  const enc = new TextEncoder(), base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('corsa-cavalli-v1'), iterations: 200000 }, base, 384));
+  const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return {
+    topic: 'ccc/' + [...bits.slice(32)].map(b => b.toString(16).padStart(2, '0')).join(''),      // il codice non compare mai in chiaro
+    async seal(o) {
+      const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(o))));
+      const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+    },
+    async open(b) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)))); }
+  };
+}
+// collegamento a un server: messaggi cifrati e decifrati in ordine
+async function relayBus(code, url, inTopic, onMsg, onUp) {
+  const [x] = await Promise.all([relayCipher(code), loadMqtt()]);
+  const cl = mqtt.connect(url, { clientId: 'ccc' + Math.random().toString(36).slice(2, 14), clean: true, keepalive: 30, connectTimeout: 8000, reconnectPeriod: 3000, queueQoSZero: false });
+  let out = Promise.resolve(), inn = Promise.resolve();
+  cl.on('connect', () => cl.subscribe(x.topic + inTopic, err => { if (!err && onUp) onUp(); }));
+  cl.on('error', () => {});
+  cl.on('message', (t, b) => { inn = inn.then(async () => onMsg(await x.open(new Uint8Array(b)))).catch(() => {}); });      // messaggi non nostri: ignorati
+  return {
+    send(to, o) { const json = JSON.parse(JSON.stringify(o)); out = out.then(async () => { const b = await x.seal(json); if (cl.connected) cl.publish(x.topic + to, b); }).catch(() => {}); },
+    end() { out.then(() => cl.end()); }
+  };
+}
+// connessione con la stessa interfaccia di quelle PeerJS: open, send, close, on
+function relayConn(send) {
+  const h = {};
+  const c = {
+    open: false, k: -1, relay: true, last: Date.now(),
+    on(ev, f) { (h[ev] = h[ev] || []).push(f); },
+    emit(ev, v) { (h[ev] || []).forEach(f => f(v)); },
+    send(m) { if (c.open) send({ m }); },
+    drop() { if (c.dead) return; c.dead = true; c.open = false; c.emit('close'); },
+    close() { if (c.open) send({ t: 'bye' }); c.drop(); }
+  };
+  return c;
+}
+// lato mazziere: resta in ascolto su tutti i server
+let relayHosts = [];
+function startRelay(code, onConn) {
+  stopRelay();
+  if (!relayOk()) return;
+  BROKERS.forEach(url => {
+    const links = new Map(), me = { bus: null, dead: false, links };
+    relayHosts.push(me);
+    relayBus(code, url, '/h', ({ id, t, m }) => {
+      if (me.dead || typeof id !== 'string') return;
+      const to = o => me.bus && me.bus.send('/p/' + id, o);
+      let c = links.get(id);
+      if (t === 'open') {
+        if (!c) {
+          c = relayConn(to); links.set(id, c);
+          c.on('close', () => { if (links.get(id) === c) links.delete(id); });
+          onConn(c);
+          to({ t: 'ok' }); c.open = true; c.emit('open');
+        } else to({ t: 'ok' });
+        c.last = Date.now();
+        return;
+      }
+      if (!c) { if (t !== 'bye') to({ t: 'bye' }); return; }      // telefono di prima della ricarica: deve ricollegarsi
+      c.last = Date.now();
+      if (t === 'bye') c.drop();
+      else if (t === 'ping') to({ t: 'pong' });
+      else if (m) c.emit('data', m);
+    }).then(b => { if (me.dead) b.end(); else me.bus = b; }).catch(() => {});
+    me.timer = setInterval(() => links.forEach(c => { if (Date.now() - c.last > SILENCE_MS + PING_MS) c.drop(); }), PING_MS);
+  });
+}
+function stopRelay() {
+  relayHosts.forEach(r => { r.links.forEach(c => c.close()); r.dead = true; clearInterval(r.timer); if (r.bus) r.bus.end(); });
+  relayHosts = [];
+}
+// lato concorrente
+function relayConnect(code, url) {
+  const id = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  let bus = null, timer = null;
+  const c = relayConn(o => bus && bus.send('/h', { id, ...o }));
+  c.on('close', () => { clearInterval(timer); if (bus) bus.end(); });
+  relayBus(code, url, '/p/' + id, ({ t, m }) => {
+    if (c.dead) return;
+    c.last = Date.now();
+    if (t === 'ok') { if (!c.open) { c.open = true; c.emit('open'); } }
+    else if (t === 'bye') c.drop();
+    else if (m) c.emit('data', m);
+  }, () => { if (!c.open && !c.dead) bus.send('/h', { id, t: 'open' }); }).then(b => {
+    bus = b;
+    if (c.dead) { b.end(); return; }
+    timer = setInterval(() => {
+      if (!c.open) { bus.send('/h', { id, t: 'open' }); return; }
+      if (Date.now() - c.last > SILENCE_MS) c.drop(); else bus.send('/h', { id, t: 'ping' });
+    }, PING_MS / 2);
+  }).catch(() => c.drop());
+  return c;
+}
 
 // --- lato mazziere ---
 const conns = new Set();
@@ -1394,10 +1668,11 @@ async function createRoom(auto) {
     p.on('open', () => {
       if (p !== hostPeer || roomCode) return;             // roomCode già presente: è solo una riconnessione al server
       roomCode = code; saveRoom(code, true);
+      startRelay(code, accept);
       roomBtn.disabled = false; keepAwake(); renderRoom();
       if (!auto) roomDlg.classList.add('open');
     });
-    p.on('connection', c => {
+    const accept = c => {
       c.k = -1;
       c.on('open', () => { conns.add(c); c.send(buildState()); renderRoom(); });
       c.on('data', m => {
@@ -1420,7 +1695,8 @@ async function createRoom(auto) {
       });
       const gone = () => { if (conns.delete(c)) { renderRoom(); render(); } };
       c.on('close', gone); c.on('error', gone);
-    });
+    };
+    p.on('connection', accept);
     p.on('disconnected', () => setTimeout(() => { if (p === hostPeer && roomCode) try { p.reconnect(); } catch (e) {} }, 1000));
     p.on('error', e => {
       if (p !== hostPeer || roomCode) return;             // stanza già aperta: ci pensa la riconnessione
@@ -1435,6 +1711,7 @@ async function createRoom(auto) {
 // chiude la connessione al server; hostPeer va azzerato prima, altrimenti 'disconnected' la riaprirebbe
 function dropPeer() {
   clearTimeout(roomTimer);
+  stopRelay();
   const p = hostPeer; hostPeer = null;
   if (p) { try { p.destroy(); } catch (e) {} }
 }
@@ -1467,6 +1744,7 @@ function startPlayer() {
   if (K < 0) { root.textContent = 'Colore non valido.'; return; }
   const C = COLORS[K], brd = C.fg === '#fff' ? '#fff' : '#111';
   document.title = 'Corsa Cavalli · ' + C.name;
+  let tries = 0;                  // tentativi di collegamento falliti di fila
   let S = null, status = 'off', unlocked = false, seenFx = 0, seenCard = -1;
   const swatch = (c, txt, me) => `<span class="swatch${me ? ' me' : ''}" style="background:${c.bg};color:${c.fg};border-color:${c.fg === '#fff' ? '#fff' : '#111'}">${txt}</span>`;
   // il nome si ricorda sul telefono; si rimanda da solo soltanto nella stessa stanza e per lo stesso colore
@@ -1478,7 +1756,7 @@ function startPlayer() {
   function draw() {
     const stTxt = status === 'ok' ? 'collegato' : 'non collegato…';
     let h = `<div class="phead" style="background:${C.bg};color:${C.fg};border-color:${brd}"><b>${C.name.toUpperCase()}${myName() ? `<span class="pn">${esc(myName())}</span>` : ''}</b><span><button id="pEdit">✏️ nome</button><button id="pSnd">${!unlocked ? '\u{1F507} tocca per i suoni' : soundToggle.checked ? '\u{1F50A} suoni' : '\u{1F507} suoni off'}</button><span class="conn ${status}">${stTxt}</span></span></div>`;
-    if (!S) { root.innerHTML = h + '<div class="pbox status">In attesa del mazziere…</div>'; return; }
+    if (!S) { root.innerHTML = h + `<div class="pbox status">${status === 'ok' ? 'In attesa del mazziere…' : tries < 3 ? 'Mi collego al mazziere…' : 'Non riesco a raggiungere il mazziere: controlla che la sua pagina sia aperta e la stanza attiva. Continuo a provare…'}</div>`; return; }
     const mine = S.log.filter(d => d.k === K), place = S.order.indexOf(K), cell = Math.min(S.pos[K], 50);
     // classifica: prima chi è arrivato, poi per casella
     const rank = [...COLORS.keys()].sort((a, b) => {
@@ -1619,17 +1897,30 @@ function startPlayer() {
   document.addEventListener('click', () => { if (unlocked) audio(); });      // riattiva l'audio dopo una chiamata o il blocco schermo
   draw();
   let peer = null, conn = null, timer = null, fresh = true;
-  const retry = () => { if (conn && conn.open) return; status = 'off'; draw(); clearTimeout(timer); timer = setTimeout(connect, 3000); };
+  // vie da provare a turno: diretta (0), poi i server di riserva (1, 2). Quella che funziona si riusa per ricollegarsi.
+  let way = 0;
+  const WAYS = relayOk() ? 1 + BROKERS.length : 1;
+  const retry = () => {
+    if (conn && conn.open) return;
+    if (conn && conn.worked) conn.worked = false;
+    else { way = (way + 1) % WAYS; tries++; }
+    status = 'off'; draw(); clearTimeout(timer); timer = setTimeout(connect, way ? 300 : 3000);
+  };
   function connect() {
     clearTimeout(timer);
     if (conn && conn.open) return;
-    if (!peer || peer.destroyed) { newPeer(); return; }
-    if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} timer = setTimeout(connect, 3000); return; }   // riparte da 'open'
-    const old = conn, c = conn = peer.connect(peerId(Q.get('stanza')), { reliable: true });
+    let c;
+    const old = conn;
+    if (way) c = conn = relayConnect(room, BROKERS[way - 1]);
+    else {
+      if (!peer || peer.destroyed) { newPeer(); timer = setTimeout(retry, 10000); return; }
+      if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} timer = setTimeout(retry, 5000); return; }   // riparte da 'open'
+      c = conn = peer.connect(peerId(room), { reliable: true });
+    }
     if (old) { try { old.close(); } catch (e) {} }
     if (!c) { retry(); return; }
-    timer = setTimeout(() => { if (c === conn && !c.open) retry(); }, 10000);       // tentativo rimasto appeso
-    c.on('open', () => { if (c !== conn) return; clearTimeout(timer); status = 'ok'; fresh = true; c.send({ t: 'hello', k: K, name: mine0 || '' }); draw(); });
+    timer = setTimeout(() => { if (c === conn && !c.open) retry(); }, way ? 10000 : 7000);       // tentativo rimasto appeso
+    c.on('open', () => { if (c !== conn) return; clearTimeout(timer); status = 'ok'; tries = 0; c.worked = true; fresh = true; c.send({ t: 'hello', k: K, name: mine0 || '' }); draw(); });
     c.on('data', st => {
       if (c !== conn) return;
       const first = fresh;            // primo stato dopo ogni collegamento: il mazziere può aver ricominciato da capo
@@ -1648,8 +1939,8 @@ function startPlayer() {
   }
   function newPeer() {
     const p = peer = new Peer();
-    p.on('open', () => { if (p === peer) connect(); });
-    p.on('error', () => { if (p === peer) retry(); });
+    p.on('open', () => { if (p === peer && !way) connect(); });
+    p.on('error', () => { if (p === peer && !way) retry(); });
     p.on('disconnected', () => { if (p === peer) setTimeout(() => { if (p === peer) try { p.reconnect(); } catch (e) {} }, 1000); });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && window.Peer && status !== 'ok') connect(); });
