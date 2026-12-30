@@ -1508,17 +1508,36 @@ async function relayBus(code, url, inTopic, onMsg, onUp) {
     end() { out.then(() => cl.end()); }
   };
 }
-// connessione con la stessa interfaccia di quelle PeerJS: open, send, close, on
-function relayConn(send) {
+// connessione con la stessa interfaccia di quelle PeerJS: open, send, close, on.
+// I server pubblici possono perdere messaggi: ognuno è numerato, chi riceve conferma e chi invia ripete finché non ha la conferma.
+// latest (mazziere): conta solo l'ultimo stato, i precedenti si possono saltare.
+const RESEND_MS = 1500;
+function relayConn(raw, latest) {
   const h = {};
+  let out = [], sOut = 0, sIn = 0, sentAt = 0, wait = null;
+  const flush = () => { wait = null; if (!c.open) return; sentAt = Date.now(); out.forEach(o => raw({ m: o.m, s: o.s, l: latest ? 1 : 0 })); };
   const c = {
     open: false, k: -1, relay: true, last: Date.now(),
     on(ev, f) { (h[ev] = h[ev] || []).push(f); },
     emit(ev, v) { (h[ev] || []).forEach(f => f(v)); },
-    send(m) { if (c.open) send({ m }); },
-    drop() { if (c.dead) return; c.dead = true; c.open = false; c.emit('close'); },
-    close() { if (c.open) send({ t: 'bye' }); c.drop(); }
+    send(m) {
+      if (!c.open) return;
+      const o = { m, s: ++sOut };
+      if (latest) { out = [o]; if (!wait) wait = setTimeout(flush, 80); }
+      else { out.push(o); flush(); }
+    },
+    recv({ m, s, l, a }) {
+      if (typeof a === 'number') out = out.filter(o => o.s > a);
+      if (!m) return;
+      const ok = l ? s > sIn : s === sIn + 1;
+      if (ok) sIn = s;
+      raw({ a: sIn });
+      if (ok) c.emit('data', m);
+    },
+    drop() { if (c.dead) return; c.dead = true; c.open = false; clearInterval(again); c.emit('close'); },
+    close() { if (c.open) raw({ t: 'bye' }); c.drop(); }
   };
+  const again = setInterval(() => { if (out.length && !wait && Date.now() - sentAt >= RESEND_MS) flush(); }, 500);
   return c;
 }
 // lato mazziere: resta in ascolto su tutti i server
@@ -1529,13 +1548,14 @@ function startRelay(code, onConn) {
   BROKERS.forEach(url => {
     const links = new Map(), me = { bus: null, dead: false, links };
     relayHosts.push(me);
-    relayBus(code, url, '/h', ({ id, t, m }) => {
+    relayBus(code, url, '/h', msg => {
+      const { id, t } = msg;
       if (me.dead || typeof id !== 'string') return;
       const to = o => me.bus && me.bus.send('/p/' + id, o);
       let c = links.get(id);
       if (t === 'open') {
         if (!c) {
-          c = relayConn(to); links.set(id, c);
+          c = relayConn(to, true); links.set(id, c);
           c.on('close', () => { if (links.get(id) === c) links.delete(id); });
           onConn(c);
           to({ t: 'ok' }); c.open = true; c.emit('open');
@@ -1547,7 +1567,7 @@ function startRelay(code, onConn) {
       c.last = Date.now();
       if (t === 'bye') c.drop();
       else if (t === 'ping') to({ t: 'pong' });
-      else if (m) c.emit('data', m);
+      else if (!t) c.recv(msg);
     }).then(b => { if (me.dead) b.end(); else me.bus = b; }).catch(() => {});
     me.timer = setInterval(() => links.forEach(c => { if (Date.now() - c.last > SILENCE_MS + PING_MS) c.drop(); }), PING_MS);
   });
@@ -1562,12 +1582,13 @@ function relayConnect(code, url) {
   let bus = null, timer = null;
   const c = relayConn(o => bus && bus.send('/h', { id, ...o }));
   c.on('close', () => { clearInterval(timer); if (bus) bus.end(); });
-  relayBus(code, url, '/p/' + id, ({ t, m }) => {
+  relayBus(code, url, '/p/' + id, msg => {
+    const t = msg.t;
     if (c.dead) return;
     c.last = Date.now();
     if (t === 'ok') { if (!c.open) { c.open = true; c.emit('open'); } }
     else if (t === 'bye') c.drop();
-    else if (m) c.emit('data', m);
+    else if (!t && c.open) c.recv(msg);
   }, () => { if (!c.open && !c.dead) bus.send('/h', { id, t: 'open' }); }).then(b => {
     bus = b;
     if (c.dead) { b.end(); return; }
