@@ -767,8 +767,7 @@ function drawJumps3d() {
     const a = tops[0][i], b = tops[1][i];
     return `<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}" stroke="#f2c14e" stroke-width="${f(Math.max(3, Hc * g3.k * .16))}" stroke-linecap="round"/>`;
   };
-  const sign = `<text x="${f((tops[0][0].x + tops[1][0].x) / 2)}" y="${f((tops[0][0].y + tops[1][0].y) / 2 - 4)}" text-anchor="middle" font-size="${f(Math.max(9, Hc * g3.k * .4))}" font-weight="800" fill="#fff" stroke="#16275c" stroke-width="2.5" paint-order="stroke" letter-spacing="2">GABBIA</text>`;
-  const cageBack = wall(bi), cageFront = wall(1 - bi) + arch(0) + arch(N) + sign;
+  const cageBack = wall(bi), cageFront = wall(1 - bi) + arch(0) + arch(N);
   let h = '';
   for (const { j, A, B } of items) {
     const H = 36 * g3.k * (A.s + B.s) / 2, c1 = j.cage ? '#1d4ed8' : '#d62828';
