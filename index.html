@@ -126,7 +126,7 @@
   #sideOpt { display: none; font-size: .95rem; opacity: .85; cursor: pointer; align-items: center; gap: 8px; }
   #sideOpt input { width: 20px; height: 20px; }
   /* schermi grandi: carte | punteggio | percorso affiancati in orizzontale */
-  @media (min-width: 1200px) {
+  @media (min-width: 1000px) {
     #sideOpt { display: flex; }
     body.side { align-items: flex-start; justify-content: center; gap: 24px; }
     body.side #viewTabs { flex-basis: 100%; }
@@ -135,7 +135,15 @@
     body.side #track { order: 3; flex: 1 1 480px; max-width: none; min-width: 0; margin: 0; }
   }
   /* se tre colonne non entrano: carte a sinistra, percorso a destra e punteggio sotto il percorso */
-  @media (min-width: 1200px) and (max-width: 1799px) {
+  @media (min-width: 1000px) and (max-width: 1199px) {
+    body.side #game { width: 440px; }
+    body.side .controls button { font-size: 1rem; }
+  }
+  @media (min-width: 1800px) {                              /* anche senza "Affianca" il mazzo sta a sinistra del percorso */
+    body:not(.side) #viewTabs { order: -2; }
+    body:not(.side) #game { order: -1; }
+  }
+  @media (min-width: 1000px) and (max-width: 1799px) {
     body.side { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 24px; align-items: start; justify-content: stretch; }
     body.side #viewTabs { grid-column: 1 / -1; grid-row: 1; }
     body.side #game { grid-column: 1; grid-row: 2 / span 2; }
@@ -646,10 +654,11 @@ const groundEl = document.getElementById('ground'), horsesEl = document.getEleme
 const sideToggle = document.getElementById('sideToggle');
 function applySide() {
   document.body.classList.toggle('side', sideToggle.checked);
-  try { localStorage.setItem('side', sideToggle.checked ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem('affianca', sideToggle.checked ? '1' : '0'); } catch (e) {}
 }
 sideToggle.addEventListener('change', applySide);
-try { sideToggle.checked = localStorage.getItem('side') === '1'; } catch (e) {}
+sideToggle.checked = true;                                  // di base: mazzo a sinistra, percorso a destra
+try { sideToggle.checked = localStorage.getItem('affianca') !== '0'; } catch (e) {}
 applySide();
 const view3dToggle = document.getElementById('view3dToggle');
 const P3 = 1800, A3 = 35;            // prospettiva e inclinazione (gradi)
@@ -794,20 +803,30 @@ function place3d(k, x, y, dir) {
   el.style.zIndex = Math.round(p.y);
   el.firstChild.style.transform = dir < 0 ? 'scaleX(-1)' : '';
 }
-// su PC il percorso si allunga in verticale finché è alto almeno quanto la carta
+// su PC il percorso si allunga in verticale finché è alto almeno quanto la carta; in 3D riempie l'altezza della finestra
+const isPC = () => window.matchMedia('(min-width: 601px)').matches;
+const headroom3 = k => isPC() ? 5 + 46 * k : 5;            // su PC lascia in alto lo spazio per la gabbia in piedi
+function wantedHeight() {
+  const card = cardEl.offsetHeight;
+  if (!mode3d) return card;
+  const tabs = document.getElementById('viewTabs').offsetHeight;
+  return Math.max(card, window.innerHeight - tabs - 24 - 76);   // meno bordi del riquadro e spazi sopra e sotto
+}
 function stageHeight(v, W) {
   const w = TSTR - v + 2 * TR + TW_RING + 8, h = v + 2 * TR + TW_RING + 8;
   if (!mode3d) return W * h / w;
   const a = A3 * Math.PI / 180, H = W * .88 * h / w / 2;
   const pr = q => q * Math.cos(a) * P3 / (P3 - q * Math.sin(a));
-  return pr(H) - pr(-H) + 10;
+  return pr(H) - pr(-H) + 5 + headroom3(W * .88 / w);
 }
 function fitTrack() {
   const W = stageEl.clientWidth;
   if (!W) return;
   let v = 0;
-  if (window.matchMedia('(min-width: 601px)').matches)      // sul telefono resta l'ovale basso
-    while (v < TSTR && stageHeight(v, W) < cardEl.offsetHeight) v += 10;
+  if (isPC()) {                                            // sul telefono resta l'ovale basso
+    const want = wantedHeight();
+    while (v < TSTR && stageHeight(v, W) < want) v += 10;
+  }
   if (v === TV) return;
   setShape(v);
   buildTrack();
@@ -819,11 +838,11 @@ function layout3d() {
   if (!W) return;
   const W3 = W * 0.88, H3 = W3 * TH / TW, a = A3 * Math.PI / 180;
   const pr = v => v * Math.cos(a) * P3 / (P3 - v * Math.sin(a));
-  const ymin = pr(-H3 / 2), ymax = pr(H3 / 2);
-  stageEl.style.height = (ymax - ymin + 10) + 'px';
+  const ymin = pr(-H3 / 2), ymax = pr(H3 / 2), top = headroom3(W3 / TW);
+  stageEl.style.height = (ymax - ymin + 5 + top) + 'px';
   groundEl.style.cssText = `position:absolute;left:50%;margin-left:${-W3 / 2}px;width:${W3}px;height:${H3}px;` +
-    `top:${5 - ymin - H3 / 2}px;transform:perspective(${P3}px) rotateX(${A3}deg);`;
-  g3 = { cx: W / 2, cy: 5 - ymin, k: W3 / TW };
+    `top:${top - ymin - H3 / 2}px;transform:perspective(${P3}px) rotateX(${A3}deg);`;
+  g3 = { cx: W / 2, cy: top - ymin, k: W3 / TW };
   lastW3 = W;
   drawJumps3d();
   renderTrack();
