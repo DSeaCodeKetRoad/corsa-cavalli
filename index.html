@@ -102,6 +102,10 @@
     border: 1px solid rgba(255,255,255,.4); font-weight: 400;
   }
   #shuffle:hover { opacity: .8; }
+  /* telefoni e finestre strette: in fondo alla pagina, non sospeso sopra i pulsanti di gioco */
+  @media (max-width: 999px) {
+    #shuffle { position: static; order: 5; margin: 16px auto 0; min-height: 44px; padding: 8px 24px; font-size: .9rem; opacity: .7; }
+  }
   button:disabled { opacity: .35; cursor: not-allowed; }
   button:active { transform: translateY(1px); }
   @media (max-width: 600px) {
